@@ -7,8 +7,10 @@ import { EASE } from '../../lib/motion'
 import { buildSystemPrompt } from '../../ai/prompt'
 import { aiConfigured, askAi, pickTier, transcribeAudio, warmUpAi } from '../../ai/client'
 import { applyActions } from '../../ai/apply'
+import { tidyPartial } from '../../ai/stream'
 import { CheckIcon, MicIcon, PaperclipIcon } from '../../components/ui/Icons'
 import { useKeyboardInset } from '../../lib/useKeyboardInset'
+import { RichText } from './RichText'
 
 const SUGERENCIAS = [
   'Tengo prueba el martes a las 5 de Cálculo',
@@ -24,6 +26,10 @@ type Adjunto = { mime: string; data: string; name: string; kind: 'imagen' | 'pdf
 // base de datos. Al recargar la app la burbuja cae al texto "📸 Imagen" y ya.
 // Vive a nivel de módulo → la página (celu) y el panel (PC) comparten miniaturas.
 const localImgs = new Map<string, string>()
+
+// Respuestas que ya se vieron escribirse en vivo: al guardarse como mensaje no
+// repiten la animación de entrada (la burbuja ya estaba en pantalla).
+const streamedIds = new Set<string>()
 
 /** Comprime una imagen a JPEG (máx 1600px) para no mandar fotos de 8MB al proxy. */
 async function compressImage(f: File): Promise<Adjunto> {
@@ -94,6 +100,10 @@ export function ChatView({ compact = false }: { compact?: boolean }) {
   const [recSecs, setRecSecs] = useState(0)
   const [transcribiendo, setTranscribiendo] = useState(false)
   const [verImg, setVerImg] = useState<string | null>(null)
+  // Texto que Brody va escribiendo en vivo (streaming). Se actualiza como mucho
+  // una vez por cuadro para no re-renderizar con cada palabra.
+  const [streamText, setStreamText] = useState('')
+  const streamRef = useRef({ text: '', frame: 0 })
   const kb = useKeyboardInset()
   const rootRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -112,8 +122,27 @@ export function ChatView({ compact = false }: { compact?: boolean }) {
   }, [grabando])
 
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: 1e9, behavior: 'smooth' })
-  }, [chat, loading])
+    scrollRef.current?.scrollTo({ top: 1e9, behavior: streamText ? 'auto' : 'smooth' })
+  }, [chat, loading, streamText])
+
+  function onDelta(text: string) {
+    const st = streamRef.current
+    st.text = text
+    if (!st.frame) {
+      st.frame = requestAnimationFrame(() => {
+        st.frame = 0
+        setStreamText(st.text)
+      })
+    }
+  }
+
+  function clearStream() {
+    const st = streamRef.current
+    cancelAnimationFrame(st.frame)
+    st.frame = 0
+    st.text = ''
+    setStreamText('')
+  }
 
   // Despierta el servidor apenas se abre el chat: el primer mensaje/audio
   // ya no paga el arranque en frío ("se queda cargando la primera vez").
@@ -197,7 +226,7 @@ export function ChatView({ compact = false }: { compact?: boolean }) {
         ...history,
       ]
       const filePayload = file ? { mime: file.mime, data: file.data } : undefined
-      let res = await askAi(messages, tier, 0, filePayload)
+      let res = await askAi(messages, tier, 0, filePayload, onDelta)
 
       // GUARDIÁN ANTI-CHAMUYO: si el usuario pidió una acción (tier smart) y el
       // modelo AFIRMA haberla hecho ("listo, lo borré") pero el array de acciones
@@ -206,6 +235,7 @@ export function ChatView({ compact = false }: { compact?: boolean }) {
       const CLAIMS_RE =
         /\b(list[oa]|anotad[oa]|anot[eé]|agend[eé]|agendad[oa]|borr[eé]|borrad[oa]|elimin[eé]|eliminad[oa]|agregu[eé]|agregad[oa]|cre[eé]|cread[oa]|guard[eé]|guardad[oa]|actualic[eé]|quit[eé]|hecho|ya se borró|ya está)\b/i
       if (tier === 'smart' && (!res.actions || res.actions.length === 0) && CLAIMS_RE.test(res.reply)) {
+        clearStream()
         res = await askAi(
           [
             ...messages,
@@ -219,13 +249,17 @@ export function ChatView({ compact = false }: { compact?: boolean }) {
           'smart',
           0,
           filePayload,
+          onDelta,
         )
       }
 
       const applied =
         res.actions && res.actions.length ? applyActions(res.actions) : []
+      const replyId = makeId()
+      if (streamRef.current.text) streamedIds.add(replyId)
+      clearStream()
       pushChat({
-        id: makeId(),
+        id: replyId,
         role: 'assistant',
         text: res.reply,
         applied: applied.length ? applied : undefined,
@@ -240,6 +274,7 @@ export function ChatView({ compact = false }: { compact?: boolean }) {
       setInput(typed)
       if (file) setAdjunto(file)
     } finally {
+      clearStream()
       setLoading(false)
     }
   }
@@ -322,7 +357,7 @@ export function ChatView({ compact = false }: { compact?: boolean }) {
           {chat.map((m) => (
             <motion.div
               key={m.id}
-              initial={{ opacity: 0, y: 10 }}
+              initial={streamedIds.has(m.id) ? false : { opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.25, ease: EASE.smooth }}
               className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
@@ -388,15 +423,23 @@ export function ChatView({ compact = false }: { compact?: boolean }) {
             </div>
           </div>
         )}
-        {loading && (
-          <div className="flex justify-start">
-            <div className="glass glass-highlight rounded-3xl px-4 py-3 text-ink/50">
-              <span className="inline-flex gap-1">
-                <Dot /> <Dot d={0.15} /> <Dot d={0.3} />
-              </span>
+        {loading &&
+          (tidyPartial(streamText) ? (
+            /* Brody escribiendo en vivo: misma burbuja que la respuesta final. */
+            <div className="flex justify-start">
+              <div className="glass glass-highlight max-w-[80%] rounded-3xl px-4 py-2.5 text-[15px] text-ink">
+                <RichText text={tidyPartial(streamText)} />
+              </div>
             </div>
-          </div>
-        )}
+          ) : (
+            <div className="flex justify-start">
+              <div className="glass glass-highlight rounded-3xl px-4 py-3 text-ink/50">
+                <span className="inline-flex gap-1">
+                  <Dot /> <Dot d={0.15} /> <Dot d={0.3} />
+                </span>
+              </div>
+            </div>
+          ))}
       </div>
 
       {/* Composer */}
@@ -533,49 +576,6 @@ export function ChatView({ compact = false }: { compact?: boolean }) {
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
-  )
-}
-
-/** Trozos con soporte de **negritas** (markdown mínimo). */
-function Bold({ text }: { text: string }) {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g)
-  return (
-    <>
-      {parts.map((p, i) =>
-        p.startsWith('**') && p.endsWith('**') ? (
-          <strong key={i} className="font-bold">
-            {p.slice(2, -2)}
-          </strong>
-        ) : (
-          <span key={i}>{p}</span>
-        ),
-      )}
-    </>
-  )
-}
-
-/**
- * Texto del chat, línea por línea. Las viñetas ("• " o "- ") llevan sangría
- * colgante: si un nombre largo (ej. "Algoritmo y Estructura de Datos") salta
- * de línea, la continuación queda alineada con el texto y no pegada al borde.
- */
-function RichText({ text }: { text: string }) {
-  return (
-    <div>
-      {text.split('\n').map((line, i) =>
-        line.trim() === '' ? (
-          <div key={i} className="h-2.5" />
-        ) : (
-          <p
-            key={i}
-            className="whitespace-pre-wrap"
-            style={/^[•\-] /.test(line) ? { paddingLeft: '1.1em', textIndent: '-1.1em' } : undefined}
-          >
-            <Bold text={line} />
-          </p>
-        ),
-      )}
     </div>
   )
 }

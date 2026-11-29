@@ -1,5 +1,6 @@
 import type { AiResponse } from './types'
 import { auth } from '../lib/firebase'
+import { partialReply, readSse } from './stream'
 
 const ENDPOINT = import.meta.env.VITE_AI_ENDPOINT as string | undefined
 const ANON = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
@@ -43,6 +44,9 @@ export function pickTier(text: string): Tier {
  * Llama al proxy (Supabase Edge Function) que reenvía a Groq con la key oculta.
  * Reintenta solo cuando Groq responde "rate limit" (tokens por minuto del plan gratis),
  * respetando el tiempo que sugiere, para no mostrarle al usuario un error feo.
+ * Con `onDelta` pide la respuesta por partes y va avisando el texto que ya llegó
+ * (Brody "escribe en vivo"); si el servidor es viejo y responde todo junto, igual
+ * funciona.
  */
 export type AiFile = { mime: string; data: string }
 
@@ -51,6 +55,7 @@ export async function askAi(
   tier: Tier = 'smart',
   attempt = 0,
   file?: AiFile,
+  onDelta?: (replySoFar: string) => void,
 ): Promise<AiResponse> {
   if (!ENDPOINT) {
     throw new Error('Brody aún no está configurado.')
@@ -64,14 +69,14 @@ export async function askAi(
       ...(ANON ? { Authorization: `Bearer ${ANON}`, apikey: ANON } : {}),
       ...(idToken ? { 'x-id-token': idToken } : {}),
     },
-    body: JSON.stringify({ messages, tier, ...(file ? { file } : {}) }),
+    body: JSON.stringify({ messages, tier, ...(file ? { file } : {}), ...(onDelta ? { stream: true } : {}) }),
   })
   if (!res.ok) {
     const detail = await res.text().catch(() => '')
     // 401 = el ID token cacheado venció justo: lo renovamos a la fuerza y una más.
     if (res.status === 401 && attempt === 0 && auth?.currentUser) {
       await auth.currentUser.getIdToken(true).catch(() => null)
-      return askAi(messages, tier, attempt + 1, file)
+      return askAi(messages, tier, attempt + 1, file, onDelta)
     }
     const isRateLimit = res.status === 429 || /rate.?limit/i.test(detail)
     if (isRateLimit && attempt < 3) {
@@ -79,7 +84,7 @@ export async function askAi(
       const m = /try again in ([\d.]+)s/i.exec(detail)
       const waitMs = m ? Math.ceil(parseFloat(m[1]) * 1000) + 400 : 2500
       await sleep(waitMs)
-      return askAi(messages, tier, attempt + 1, file)
+      return askAi(messages, tier, attempt + 1, file, onDelta)
     }
     if (isRateLimit) {
       throw new Error('Uff, me saturé un toque 🥵 dame unos segunditos y volvé a escribirme, bro.')
@@ -88,7 +93,40 @@ export async function askAi(
     // veces en silencio, con más espera la segunda (el arranque tarda unos segundos).
     if (attempt < 2) {
       await sleep(800 * (attempt + 1) + 400)
-      return askAi(messages, tier, attempt + 1, file)
+      return askAi(messages, tier, attempt + 1, file, onDelta)
+    }
+    throw new Error('Se me cruzaron los cables un segundo 😅 probá de nuevo, bro.')
+  }
+  if (onDelta && res.body && (res.headers.get('content-type') ?? '').includes('text/event-stream')) {
+    let raw = ''
+    let shown = ''
+    try {
+      for await (const data of readSse(res.body)) {
+        const ev = JSON.parse(data)
+        if (typeof ev.t === 'string') {
+          raw += ev.t
+          const now = partialReply(raw)
+          if (now !== shown) {
+            shown = now
+            onDelta(now)
+          }
+        } else if (ev.done) {
+          return {
+            reply: typeof ev.reply === 'string' ? ev.reply : '(sin respuesta)',
+            actions: Array.isArray(ev.actions) ? ev.actions : [],
+          }
+        } else if (ev.error) {
+          break
+        }
+      }
+    } catch {
+      /* conexión cortada a mitad: se reintenta abajo */
+    }
+    // El stream se cortó antes del final: borramos lo mostrado y reintentamos.
+    onDelta('')
+    if (attempt < 2) {
+      await sleep(600)
+      return askAi(messages, tier, attempt + 1, file, onDelta)
     }
     throw new Error('Se me cruzaron los cables un segundo 😅 probá de nuevo, bro.')
   }

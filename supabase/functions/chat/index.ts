@@ -1,6 +1,9 @@
 // Supabase Edge Function: proxy del chat de IA.
 // Reenvía los mensajes a Groq usando la API key guardada como secreto (GROQ_API_KEY),
 // así la key nunca queda expuesta en el frontend. Devuelve { reply, actions }.
+// Con { stream: true } responde por partes (SSE): eventos {t} con cada trozo de
+// texto del modelo y al final {done, reply, actions}. Sin esa marca responde el
+// JSON de siempre (así las versiones viejas de la app siguen funcionando).
 //
 // SEGURIDAD:
 // - Exige un ID token válido de Firebase (header x-id-token) → solo usuarios logueados
@@ -17,6 +20,7 @@
 // Con esm.sh se descargaba de internet en cada arranque en frío, y esa demora
 // mataba el primer pedido tras un rato de inactividad ("se me cruzaron los cables").
 import { createRemoteJWKSet, jwtVerify } from 'npm:jose@5.9.6'
+import { parseModelOutput, sseData } from './parse.ts'
 
 const GROQ_KEY = Deno.env.get('GROQ_API_KEY')
 // Modo híbrido: modelo GRANDE (preciso) para crear/editar; modelo RÁPIDO para
@@ -128,7 +132,8 @@ Deno.serve(async (req: Request) => {
     }
 
     // 2) Validación de entrada.
-    const { messages, tier, file } = await req.json()
+    const { messages, tier, file, stream } = await req.json()
+    const wantStream = stream === true
     const model = tier === 'fast' ? FAST_MODEL : MODEL
     if (!Array.isArray(messages) || messages.length === 0) {
       return json({ error: 'messages requerido' }, 400, origin)
@@ -167,13 +172,15 @@ Deno.serve(async (req: Request) => {
         body: JSON.stringify({
           model: useModel,
           messages,
+          stream: wantStream,
           // Charla/preguntas (fast): más temperatura = suena humano y variado.
           // Crear/editar (smart): baja = JSON y datos precisos.
           temperature: tier === 'fast' ? 0.75 : 0.4,
           // Acota la generación: menos max_tokens = Groq "reserva" menos cupo del
-          // minuto por pedido (el estimado TPM cuenta input + max_tokens), o sea
-          // más mensajes seguidos sin chocar el límite del plan gratis.
-          max_tokens: tier === 'fast' ? 900 : 1800,
+          // minuto por pedido (el estimado TPM cuenta input + max_tokens). Con el
+          // prompt de ~5,8k tokens, input + max_tokens queda bajo los 8k del plan
+          // gratis; con 1800 las órdenes nunca cabían y caían siempre a Gemini.
+          max_tokens: tier === 'fast' ? 800 : 1200,
           // OJO: sin response_format json_object a propósito. Con GPT-OSS el modo JSON
           // estricto hace que Groq rechace con 400 (json_validate_failed) cuando el
           // modelo no lo clava, y el chat muere. El prompt ya exige JSON y abajo hay
@@ -196,12 +203,16 @@ Deno.serve(async (req: Request) => {
         body: JSON.stringify({
           model: GEMINI_MODEL,
           messages,
+          stream: wantStream,
           temperature: tier === 'fast' ? 0.75 : 0.4,
-          max_tokens: tier === 'fast' ? 900 : 1800,
+          max_tokens: tier === 'fast' ? 800 : 1200,
         }),
       })
 
-    let content: string
+    // Respuesta del motor que contestó. 'openai' = Groq o Gemini compatible;
+    // 'gemini' = API nativa de Gemini (la de los adjuntos).
+    let r: Response
+    let kind: 'openai' | 'gemini'
     if (file) {
       // Con adjunto va DIRECTO a Gemini (los modelos de Groq no ven imágenes/PDF).
       // API nativa: el prompt del sistema va aparte y el archivo como inline_data
@@ -218,8 +229,9 @@ Deno.serve(async (req: Request) => {
             ? [{ text: m.content }, { inline_data: { mime_type: file.mime, data: file.data } }]
             : [{ text: m.content }],
       }))
-      const gr = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
+      const method = wantStream ? 'streamGenerateContent?alt=sse' : 'generateContent'
+      r = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:${method}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_KEY! },
@@ -230,20 +242,18 @@ Deno.serve(async (req: Request) => {
           }),
         },
       )
-      if (!gr.ok) {
-        const detail = await gr.text().catch(() => '')
-        console.error('Gemini adjunto fallo', gr.status, detail)
+      kind = 'gemini'
+      if (!r.ok) {
+        const detail = await r.text().catch(() => '')
+        console.error('Gemini adjunto fallo', r.status, detail)
         return json({ error: 'AI error', detail }, 502, origin)
       }
-      const gd = await gr.json()
-      content =
-        (gd?.candidates?.[0]?.content?.parts ?? [])
-          .map((p: any) => p.text ?? '')
-          .join('') || '{}'
     } else {
       // Cadena de motores: modelo del tier → el otro modelo de Groq (cupo separado)
       // → Gemini (proveedor aparte). El usuario solo ve error si fallan LOS TRES.
-      let r = await callGroq(model)
+      // Los rechazos por cupo llegan ANTES de empezar el stream, así que la cadena
+      // funciona igual con o sin streaming.
+      r = await callGroq(model)
       if (!r.ok) {
         console.error('Groq fallo 1', r.status, await r.text().catch(() => ''))
         r = await callGroq(model === FAST_MODEL ? MODEL : FAST_MODEL)
@@ -258,38 +268,57 @@ Deno.serve(async (req: Request) => {
         console.error('Fallaron todos los motores', r.status, detail)
         return json({ error: 'AI error', detail }, 502, origin)
       }
+      kind = 'openai'
+    }
 
-      const data = await r.json()
-      content = data?.choices?.[0]?.message?.content ?? '{}'
+    // Texto de un trozo (o de la respuesta completa) según el formato del motor.
+    const textOf = (j: any, streaming: boolean): string =>
+      kind === 'gemini'
+        ? (j?.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? '').join('')
+        : ((streaming ? j?.choices?.[0]?.delta?.content : j?.choices?.[0]?.message?.content) ?? '')
+
+    if (!wantStream) {
+      const content = textOf(await r.json(), false) || '{}'
+      return json(parseModelOutput(content), 200, origin)
     }
-    let parsed: { reply?: string; actions?: unknown[] } = {}
-    try {
-      parsed = JSON.parse(content)
-    } catch {
-      // JSON roto: intenta rescatar el objeto {...} embebido; si no, muestra el
-      // texto solo si NO parece JSON (para no filtrar llaves crudas al chat).
-      const m = content.match(/\{[\s\S]*\}/)
-      if (m) {
+
+    // Streaming: reenvía cada trozo de texto apenas llega y al final manda la
+    // respuesta ya interpretada (reply + actions), igual que el modo normal.
+    const upstream = r.body!
+    const enc = new TextEncoder()
+    const body = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const send = (obj: unknown) => controller.enqueue(enc.encode(`data: ${JSON.stringify(obj)}\n\n`))
+        let content = ''
         try {
-          parsed = JSON.parse(m[0])
-        } catch {
-          parsed = {}
+          for await (const data of sseData(upstream)) {
+            if (!data || data === '[DONE]') continue
+            const j = JSON.parse(data)
+            if (j?.error) throw new Error(JSON.stringify(j.error))
+            const t = textOf(j, true)
+            if (t) {
+              content += t
+              send({ t })
+            }
+          }
+          if (!content.trim()) throw new Error('respuesta vacía')
+          send({ done: true, ...parseModelOutput(content) })
+        } catch (e) {
+          console.error('Stream cortado:', String(e))
+          send({ error: 'stream' })
+        } finally {
+          controller.close()
         }
-      }
-      if (!parsed.reply) {
-        parsed = /^[\s{[]/.test(content.trim())
-          ? { reply: 'Se me cruzaron los cables un segundo 😅 volvé a escribirme, bro.' }
-          : { reply: content }
-      }
-    }
-    return json(
-      {
-        reply: parsed.reply ?? '',
-        actions: Array.isArray(parsed.actions) ? parsed.actions : [],
       },
-      200,
-      origin,
-    )
+    })
+    return new Response(body, {
+      status: 200,
+      headers: {
+        ...corsHeaders(origin),
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache',
+      },
+    })
   } catch (e) {
     console.error('Excepción no manejada:', String(e))
     return json({ error: String(e) }, 500, origin)
