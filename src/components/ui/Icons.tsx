@@ -422,3 +422,49 @@ export function BookIcon({ className }: IconProps) {
     </svg>
   )
 }
+
+const strokeIcon = (d: string[], width = 2) =>
+  function Icon({ className }: IconProps) {
+    return (
+      <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round">
+        {d.map((p) => (
+          <path key={p} d={p} />
+        ))}
+      </svg>
+    )
+  }
+
+/** Moneda de brods: círculo con una "b". */
+export function CoinIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M10 7.5v9M10 11.5h2.6a2.25 2.25 0 0 1 0 4.5H10" />
+    </svg>
+  )
+}
+
+export const MessageIcon = strokeIcon(['M20.5 12a8.5 8.5 0 0 1-12.6 7.45L3.5 20.5l1.05-4.2A8.5 8.5 0 1 1 20.5 12z'])
+export const UsersIcon = strokeIcon([
+  'M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20',
+  'M10 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
+  'M20 20v-1.5a3.5 3.5 0 0 0-2.6-3.38',
+  'M15.5 4.6a3.5 3.5 0 0 1 0 6.8',
+])
+export const FileTextIcon = strokeIcon([
+  'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z',
+  'M14 3v5h5',
+  'M9 13h6M9 17h4',
+])
+export const SendIcon = strokeIcon(['M21 3 10.5 13.5', 'M21 3l-6.5 18-4-7.5-7.5-4z'])
+export const ThumbUpIcon = strokeIcon([
+  'M7 11v9H4.5A1.5 1.5 0 0 1 3 18.5v-6A1.5 1.5 0 0 1 4.5 11z',
+  'M7 11l4-7.5a2.2 2.2 0 0 1 2.9 2.6L13 10h5.3a2 2 0 0 1 2 2.4l-1.3 6A2 2 0 0 1 17 20H7',
+])
+export const FlagIcon = strokeIcon(['M5 21V4', 'M5 4h11l-2 4 2 4H5'])
+export const SearchIcon = strokeIcon(['M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z', 'm20 20-4-4'])
+export const LockIcon = strokeIcon(['M6 11h12v9H6z', 'M8.5 11V8a3.5 3.5 0 0 1 7 0v3'])
+export const DownloadIcon = strokeIcon(['M12 4v11', 'm7.5 10.5 4.5 4.5 4.5-4.5', 'M5 20h14'])
+export const UploadIcon = strokeIcon(['M12 16V5', 'm7.5 9.5 4.5-4.5 4.5 4.5', 'M5 20h14'])
+export const CloseIcon = strokeIcon(['M6 6l12 12M18 6 6 18'], 2.2)
+export const ReplyIcon = strokeIcon(['M9 14 4 9l5-5', 'M4 9h10a6 6 0 0 1 6 6v4'])

@@ -1,8 +1,10 @@
+import type { ReactNode } from 'react'
 import { motion } from 'framer-motion'
 import type { Route } from '../../App'
 import { useAppStore } from '../../store/useAppStore'
 import { avatarSrc } from '../../lib/avatars'
-import { DotsIcon, NavIcon, SettingsIcon } from './Icons'
+import { useSocial } from '../../features/social/store'
+import { CoinIcon, DotsIcon, FileTextIcon, MessageIcon, NavIcon, SettingsIcon, UsersIcon } from './Icons'
 import type { TabId } from './TabBar'
 
 const TABS: { id: TabId; label: string }[] = [
@@ -10,6 +12,14 @@ const TABS: { id: TabId; label: string }[] = [
   { id: 'calculadora', label: 'Calculadora' },
   { id: 'horario', label: 'Horario' },
   { id: 'calendario', label: 'Calendario' },
+]
+
+type SocialNav = { id: Route['name']; label: string; icon: ReactNode }
+const SOCIAL: SocialNav[] = [
+  { id: 'muro', label: 'Muro', icon: <UsersIcon className="h-[22px] w-[22px]" /> },
+  { id: 'mensajes', label: 'Mensajes', icon: <MessageIcon className="h-[22px] w-[22px]" /> },
+  { id: 'pautas', label: 'Pautas', icon: <FileTextIcon className="h-[22px] w-[22px]" /> },
+  { id: 'brods', label: 'Brods', icon: <CoinIcon className="h-[22px] w-[22px]" /> },
 ]
 
 /**
@@ -29,9 +39,11 @@ export function Sidebar({
 }) {
   const userName = useAppStore((s) => s.userName)
   const avatar = useAppStore((s) => s.avatar)
+  const unread = useSocial((s) => s.unread)
+  const wallet = useSocial((s) => s.wallet)
 
   return (
-    <aside className="flex h-full w-[248px] shrink-0 flex-col border-r border-ink/5 px-4 py-6">
+    <aside className="flex h-full w-[248px] shrink-0 flex-col overflow-y-auto border-r border-ink/5 px-4 py-6">
       {/* Logo (único) */}
       <button
         onClick={() => navigate({ name: 'inicio' })}
@@ -72,6 +84,48 @@ export function Sidebar({
                 }`}
               />
               <span className="relative z-10">{label}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Comunidad */}
+      <p className="mb-1 mt-6 px-3.5 text-[12px] font-semibold uppercase tracking-wide text-ink/35">Comunidad</p>
+      <div className="flex flex-col gap-1">
+        {SOCIAL.map(({ id, label, icon }) => {
+          const isActive = active === id
+          const badge = id === 'mensajes' && unread > 0 ? (unread > 9 ? '9+' : String(unread)) : id === 'brods' && wallet ? String(wallet.promo + wallet.earned) : null
+          return (
+            <button
+              key={id}
+              onClick={() => navigate({ name: id } as Route)}
+              className={`relative flex items-center gap-3 rounded-2xl px-3.5 py-3 text-[15px] font-semibold transition-colors ${
+                isActive ? 'text-surface' : 'text-ink/55 hover:bg-ink/5 hover:text-ink'
+              }`}
+            >
+              {isActive && (
+                <motion.span
+                  layoutId="sidebar-active"
+                  className="absolute inset-0 rounded-2xl"
+                  style={{ background: 'rgb(var(--ink))', boxShadow: '0 8px 20px -8px rgba(0,0,0,0.45)' }}
+                  transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                />
+              )}
+              <span className={`relative z-10 ${isActive ? 'text-[rgb(var(--surface))]' : 'text-ink/40'}`}>{icon}</span>
+              <span className="relative z-10">{label}</span>
+              {badge && (
+                <span
+                  className={`relative z-10 ml-auto flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11.5px] font-bold tabular-nums ${
+                    id === 'mensajes'
+                      ? 'bg-sky-500 text-white'
+                      : isActive
+                        ? 'bg-surface/20 text-surface'
+                        : 'bg-ink/[0.07] text-ink/60'
+                  }`}
+                >
+                  {badge}
+                </span>
+              )}
             </button>
           )
         })}

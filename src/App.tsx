@@ -15,6 +15,12 @@ import { Settings } from './pages/Settings'
 import { SubjectDetail } from './features/subjects/SubjectDetail'
 import { ChatPage } from './features/chat/ChatPage'
 import { ProfilePage } from './features/profile/ProfilePage'
+import { Muro } from './pages/Muro'
+import { Mensajes } from './pages/Mensajes'
+import { Pautas } from './pages/Pautas'
+import { Brods } from './pages/Brods'
+import { SocialToast } from './features/social/ui'
+import { useSocialBoot } from './features/social/store'
 import { AuthGate } from './features/auth/AuthGate'
 import { SharedHorarioView } from './features/schedule/SharedHorarioView'
 import { SharedCalendarioView } from './features/schedule/SharedCalendarioView'
@@ -33,8 +39,18 @@ export type Route =
   | { name: 'chat' }
   | { name: 'profile' }
   | { name: 'subject'; id: string }
+  | { name: 'muro' }
+  | { name: 'mensajes'; uid?: string }
+  | { name: 'pautas' }
+  | { name: 'brods' }
 
 const TAB_ROUTES: TabId[] = ['inicio', 'calculadora', 'horario', 'calendario']
+
+/** Carga la comunidad (perfil + brods + sin leer) cuando la app ya está lista. */
+function SocialBoot() {
+  useSocialBoot()
+  return null
+}
 
 export default function App() {
   const [route, setRoute] = useState<Route>({ name: 'inicio' })
@@ -197,6 +213,10 @@ export default function App() {
               {route.name === 'calendario' && <Calendario />}
               {route.name === 'settings' && <Settings navigate={nav} />}
               {route.name === 'profile' && <ProfilePage navigate={nav} />}
+              {route.name === 'muro' && <Muro navigate={nav} />}
+              {route.name === 'mensajes' && <Mensajes navigate={nav} startWith={route.uid} />}
+              {route.name === 'pautas' && <Pautas navigate={nav} />}
+              {route.name === 'brods' && <Brods navigate={nav} />}
               {route.name === 'subject' &&
                 (isDesktop ? (
                   <Calculadora navigate={nav} selectId={route.id} />
@@ -255,6 +275,8 @@ export default function App() {
         onClose={() => setMenuOpen(false)}
         navigate={nav}
       />
+      <SocialBoot />
+      <SocialToast />
       </>
       )}
       </AuthGate>
