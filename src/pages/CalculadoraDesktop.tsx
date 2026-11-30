@@ -18,9 +18,10 @@ import { AddSubjectWizard } from '../features/subjects/AddSubjectWizard'
 import { ApprovalConditions } from '../features/subjects/ApprovalConditions'
 import { SpecialEvals } from '../features/subjects/SpecialEvals'
 import { CalcAnalysis } from '../features/subjects/CalcAnalysis'
-import { ProgressRing, SubjectTile, TONE_TEXT, type Tone } from '../features/subjects/SubjectTile'
+import { SubjectTile, TONE_TEXT, type Tone } from '../features/subjects/SubjectTile'
 import { Stepper } from '../components/ui/Stepper'
-import { RAISED, RAISED_LIGHT } from '../components/ui/relief'
+import { RAISED } from '../components/ui/relief'
+import { Chip, IconTile, Panel, PanelHeader, Segments } from '../components/ui/Panel'
 import {
   CalculatorIcon,
   CheckIcon,
@@ -29,6 +30,7 @@ import {
   PencilIcon,
   PlusIcon,
   TrashIcon,
+  TrendingUpIcon,
 } from '../components/ui/Icons'
 
 const EPS = 1e-9
@@ -50,26 +52,41 @@ function useMinWidth(px: number) {
 
 const pctLabel = (w: number) => String(Math.round(w * 10) / 10).replace('.', ',')
 
-/** Lo que muestra el bloque "Necesitas" del encabezado del ramo. */
-function needOf(s: Subject): { label: string; value: string; sub: string; tone: Tone } {
+/** Lo que muestra el bloque "Necesitas" del encabezado del ramo, y su chip. */
+function needOf(s: Subject): { label: string; value: string; sub: string; chip: string; tone: Tone } {
   const res = minGradeToPass(s)
   if (realEvaluationCount(s) === 0) {
-    return { label: 'Necesitas', value: formatGrade(s.scale.pass), sub: 'para aprobar', tone: 'gray' }
+    return { label: 'Necesitas', value: formatGrade(s.scale.pass), sub: 'para aprobar', chip: 'Sin evaluaciones', tone: 'gray' }
   }
   if (pendingWeight(s) <= EPS) {
     const ok = res.status === 'ASEGURADO'
-    return { label: 'Nota final', value: formatGrade(res.final ?? 0), sub: ok ? 'Aprobado' : 'Reprobado', tone: ok ? 'green' : 'red' }
+    return {
+      label: 'Nota final',
+      value: formatGrade(res.final ?? 0),
+      sub: 'ya tienes todas tus notas',
+      chip: ok ? 'Aprobado' : 'Reprobado',
+      tone: ok ? 'green' : 'red',
+    }
   }
   switch (res.status) {
     case 'ALCANZABLE':
-      return { label: 'Necesitas', value: formatGrade(res.needed), sub: 'en lo que queda', tone: 'amber' }
+      return { label: 'Necesitas', value: formatGrade(res.needed), sub: 'de promedio en lo que queda', chip: 'Alcanzable', tone: 'amber' }
     case 'ASEGURADO':
-      return { label: 'Necesitas', value: 'Listo', sub: 'ya tienes el ramo aprobado', tone: 'green' }
+      return { label: 'Necesitas', value: 'Listo', sub: 'ya tienes el ramo aprobado', chip: 'Aprobado', tone: 'green' }
     case 'IMPOSIBLE':
-      return { label: 'Necesitas', value: 'Remedial', sub: 'no alcanzas con lo que queda', tone: 'red' }
+      return { label: 'Necesitas', value: 'Remedial', sub: 'no alcanzas con lo que queda', chip: 'Remedial', tone: 'red' }
     default:
-      return { label: 'Necesitas', value: formatGrade(s.scale.pass), sub: 'para aprobar', tone: 'gray' }
+      return { label: 'Necesitas', value: formatGrade(s.scale.pass), sub: 'para aprobar', chip: 'Sin notas', tone: 'gray' }
   }
+}
+
+/** Rayitas de "notas puestas": llenas del color del ramo las que ya tienen nota (máx. 16). */
+function segmentsOf(graded: number, total: number, rgb: string) {
+  const n = Math.min(total, 16)
+  const filled = Math.round((graded / total) * n)
+  return Array.from({ length: n }, (_, i) =>
+    i < filled ? { key: String(i), style: { backgroundColor: `rgb(${rgb})` } } : { key: String(i), className: 'bg-ink/[0.1]' },
+  )
 }
 
 /* ======================= Árbol de evaluaciones ======================= */
@@ -319,7 +336,7 @@ function SectionCard({ node }: { node: GradeNode }) {
   const open = isOpen(node.id)
   const isLeaf = node.children === undefined
   return (
-    <div className="overflow-hidden rounded-[22px] bg-[rgb(var(--card))] ring-1 ring-ink/[0.05]" style={RAISED_LIGHT}>
+    <Panel className="overflow-hidden !rounded-[24px]">
       {isLeaf ? (
         <LeafRow node={node} />
       ) : (
@@ -328,17 +345,20 @@ function SectionCard({ node }: { node: GradeNode }) {
             onClick={() => toggle(node.id)}
             className="flex cursor-pointer items-center gap-3 px-5 py-4 transition-colors hover:bg-ink/[0.015]"
           >
-            <FolderIcon className="h-5 w-5 shrink-0 text-ink/40" />
+            <IconTile>
+              <FolderIcon />
+            </IconTile>
             {editing ? (
               <>
-                <NameField node={node} className="text-[17px] font-bold" />
+                <NameField node={node} className="text-[17px] font-semibold" />
                 <WeightChip node={node} />
                 <RemoveBtn node={node} />
               </>
             ) : (
-              <p className="min-w-0 flex-1 truncate text-[17px] font-bold tracking-[-0.01em] text-ink">
-                {node.name} <span className="font-semibold text-ink/40">· {pctLabel(node.weight)} %</span>
-              </p>
+              <>
+                <p className="min-w-0 flex-1 truncate text-[17px] font-semibold tracking-[-0.015em] text-ink">{node.name}</p>
+                <WeightChip node={node} />
+              </>
             )}
             <Chevron open={open} />
           </div>
@@ -350,7 +370,7 @@ function SectionCard({ node }: { node: GradeNode }) {
           </Collapse>
         </>
       )}
-    </div>
+    </Panel>
   )
 }
 
@@ -371,9 +391,8 @@ function Simulator({ s, rgb }: { s: Subject; rgb: string }) {
   const passPct = ((pass - min) / (max - min)) * 100
 
   return (
-    <div className="rounded-[22px] bg-[rgb(var(--card))] p-5 ring-1 ring-ink/[0.05]" style={RAISED_LIGHT}>
-      <p className="text-[18px] font-bold tracking-[-0.01em] text-ink">Simulador</p>
-      <p className="text-[13.5px] text-ink/50">Proyecta tu promedio final</p>
+    <Panel className="p-5">
+      <PanelHeader icon={<TrendingUpIcon />} title="Simulador" sub="Proyecta tu promedio final" />
 
       {!canSim ? (
         <p className="mt-4 rounded-2xl bg-ink/[0.035] p-4 text-[13.5px] text-ink/50">
@@ -386,7 +405,7 @@ function Simulator({ s, rgb }: { s: Subject; rgb: string }) {
           <p className="text-[14px] text-ink/60">
             Si te sacas <b className="font-bold tabular-nums text-ink">{formatGrade(x)}</b> → terminas con
           </p>
-          <p className="mt-1 text-[44px] font-black leading-none tabular-nums tracking-[-0.02em]" style={{ color: `rgb(${rgb})` }}>
+          <p className="mt-1 text-[44px] font-bold leading-none tabular-nums tracking-[-0.03em] text-ink">
             {formatGrade(final)}
           </p>
           <p className={`mt-1.5 text-[13px] font-semibold ${ok ? TONE_TEXT.green : TONE_TEXT.red}`}>
@@ -427,7 +446,7 @@ function Simulator({ s, rgb }: { s: Subject; rgb: string }) {
           </div>
         </div>
       )}
-    </div>
+    </Panel>
   )
 }
 
@@ -484,38 +503,45 @@ function SubjectPanel({ s, wide }: { s: Subject; wide: boolean }) {
   return (
     <Tree.Provider value={tree}>
       <div className="space-y-4">
-        {/* ===== Encabezado: promedio · anillo · necesitas ===== */}
-        <div className="rounded-[26px] bg-[rgb(var(--card))] p-6 ring-1 ring-ink/[0.05]" style={RAISED_LIGHT}>
-          <div className="mb-4 flex items-center gap-3">
-            <span className="h-8 w-[6px] shrink-0 rounded-full" style={{ ...RAISED, backgroundColor: `rgb(${rgb})` }} />
-            <h2 className="min-w-0 truncate text-[28px] font-bold leading-tight tracking-[-0.02em] text-ink">{s.name}</h2>
+        {/* ===== Encabezado: promedio, necesitas y notas puestas ===== */}
+        <Panel className="p-6">
+          <div className="flex items-center gap-3">
+            <span className="h-3 w-3 shrink-0 rounded-full" style={{ ...RAISED, backgroundColor: `rgb(${rgb})` }} />
+            <h2 className="min-w-0 flex-1 truncate text-[28px] font-bold leading-tight tracking-[-0.025em] text-ink">{s.name}</h2>
+            <Chip tone={need.tone}>{need.chip}</Chip>
           </div>
-          <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-6">
-            <div className="min-w-0">
+          <div className="mt-6 grid grid-cols-3 divide-x divide-ink/[0.07]">
+            <div className="min-w-0 pr-6">
               <p className="text-[14px] font-medium text-ink/50">Promedio actual</p>
-              <p className="mt-1 text-[56px] font-black leading-none tracking-[-0.03em] tabular-nums text-ink">
-                {current == null ? '0,0' : formatGrade(current)}
+              <p className="mt-2 text-[52px] font-bold leading-none tracking-[-0.035em] tabular-nums text-ink">
+                {current == null ? '–' : formatGrade(current)}
               </p>
             </div>
-            <ProgressRing graded={graded} total={total} rgb={rgb}>
-              <p className="text-[17px] font-bold tabular-nums text-ink">
-                {graded} de {total}
-              </p>
-              <p className="text-[12.5px] font-medium text-ink/50">notas</p>
-            </ProgressRing>
-            <div className="min-w-0 border-l border-ink/[0.08] pl-6">
+            <div className="min-w-0 px-6">
               <p className="text-[14px] font-medium text-ink/50">{need.label}</p>
               <p
-                className={`mt-1 font-black leading-none tracking-[-0.03em] tabular-nums ${TONE_TEXT[need.tone]} ${
-                  need.value.length > 4 ? 'text-[34px]' : 'text-[56px]'
+                className={`mt-2 font-bold leading-none tracking-[-0.035em] tabular-nums text-ink ${
+                  need.value.length > 4 ? 'text-[34px]' : 'text-[52px]'
                 }`}
               >
                 {need.value}
               </p>
-              <p className="mt-1.5 text-[14px] text-ink/50">{need.sub}</p>
+              <p className="mt-2 text-[13.5px] text-ink/45">{need.sub}</p>
+            </div>
+            <div className="flex min-w-0 flex-col pl-6">
+              <p className="text-[14px] font-medium text-ink/50">Notas puestas</p>
+              <p className="mt-2 text-[52px] font-bold leading-none tracking-[-0.035em] tabular-nums text-ink">
+                {graded}
+                <span className="ml-1.5 text-[17px] font-medium tracking-normal text-ink/40">de {total}</span>
+              </p>
+              {total > 0 && (
+                <div className="mt-auto pt-3">
+                  <Segments parts={segmentsOf(graded, total, rgb)} />
+                </div>
+              )}
             </div>
           </div>
-        </div>
+        </Panel>
 
         {!weightsAreValid(s) && (
           <div className="rounded-2xl bg-amber-400/15 px-4 py-3 text-[13.5px] text-amber-700 dark:text-amber-200">
@@ -525,17 +551,17 @@ function SubjectPanel({ s, wide }: { s: Subject; wide: boolean }) {
         )}
 
         {/* ===== Evaluaciones ===== */}
-        <div className="flex items-center justify-between px-1 pt-1">
-          <p className="text-[13px] font-semibold uppercase tracking-wide text-ink/40">Evaluaciones</p>
+        <div className="flex items-center justify-between px-1 pt-2">
+          <h3 className="text-[20px] font-semibold tracking-[-0.015em] text-ink">Evaluaciones</h3>
           <motion.button
             whileTap={{ scale: 0.95 }}
             transition={SPRING.press}
             onClick={() => setEditing((v) => !v)}
-            style={editing ? RAISED : RAISED_LIGHT}
-            className={`flex items-center gap-2 rounded-full px-3.5 py-2 text-[13.5px] font-semibold transition-colors ${
+            style={editing ? RAISED : undefined}
+            className={`flex h-9 items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold transition-colors ${
               editing
                 ? 'bg-ink text-surface'
-                : 'bg-[rgb(var(--card))] text-ink/70 ring-1 ring-ink/[0.07] hover:text-ink'
+                : 'bg-[rgb(var(--card))] text-ink/70 ring-1 ring-ink/[0.08] hover:text-ink'
             }`}
           >
             {editing ? <CheckIcon className="h-4 w-4" /> : <PencilIcon className="h-4 w-4" />}
@@ -544,7 +570,7 @@ function SubjectPanel({ s, wide }: { s: Subject; wide: boolean }) {
         </div>
 
         {s.nodes.length === 0 && !editing ? (
-          <div className="rounded-[22px] bg-ink/[0.035] p-6 text-center">
+          <div className="rounded-[24px] bg-ink/[0.035] p-6 text-center">
             <p className="text-[15px] font-semibold text-ink">Este ramo no tiene evaluaciones</p>
             <p className="mt-0.5 text-[13.5px] text-ink/45">Toca "Editar estructura" para agregar secciones.</p>
           </div>
@@ -586,7 +612,7 @@ function SubjectPanel({ s, wide }: { s: Subject; wide: boolean }) {
             if (next) setTimeout(() => calcRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80)
           }}
           style={RAISED}
-          className="h-12 w-full rounded-2xl bg-ink text-[15px] font-semibold text-surface"
+          className="h-12 w-full rounded-full bg-ink text-[15px] font-semibold text-surface"
         >
           {showCalc ? 'Ocultar análisis' : 'Calcular'}
         </motion.button>
@@ -633,12 +659,12 @@ export function CalculadoraDesktop({ startAdding, selectId }: { startAdding?: bo
   return (
     <MotionConfig reducedMotion="user">
       <div className="h-full overflow-y-auto">
-        <div className="mx-auto w-full max-w-[1480px] px-8 pb-10 pt-8">
+        <div className="mx-auto w-full max-w-[1400px] px-8 pb-12 pt-9 xl:px-10">
           {/* ===== Encabezado ===== */}
-          <header className="mb-5 flex items-center justify-between gap-4">
+          <header className="mb-6 flex items-end justify-between gap-4">
             <div>
-              <h1 className="text-[32px] font-bold leading-[36px] tracking-[-0.02em] text-ink">Calculadora</h1>
-              <p className="mt-0.5 text-[14px] font-medium text-ink/45">
+              <h1 className="text-[40px] font-bold leading-[1.05] tracking-[-0.035em] text-ink">Calculadora</h1>
+              <p className="mt-1.5 text-[15px] font-medium text-ink/45">
                 {subjects.length
                   ? `${subjects.length} ${subjects.length === 1 ? 'ramo' : 'ramos'} en curso`
                   : 'Tus ramos'}
@@ -658,12 +684,11 @@ export function CalculadoraDesktop({ startAdding, selectId }: { startAdding?: bo
 
           {/* ===== Ramos en fila horizontal ===== */}
           {subjects.length > 0 && (
-            <div className="-mx-3 mb-6 grid auto-cols-[minmax(164px,1fr)] grid-flow-col gap-3 overflow-x-auto px-3 pb-3 pt-1 [scrollbar-width:thin]">
-              {subjects.map((s, i) => (
+            <div className="-mx-3 mb-5 grid auto-cols-[minmax(180px,1fr)] grid-flow-col gap-3 overflow-x-auto px-3 pb-4 pt-1 [scrollbar-width:thin]">
+              {subjects.map((s) => (
                 <SubjectTile
                   key={s.id}
                   subject={s}
-                  index={i}
                   selected={!adding && sel?.id === s.id}
                   onClick={() => {
                     setAdding(false)
@@ -686,7 +711,7 @@ export function CalculadoraDesktop({ startAdding, selectId }: { startAdding?: bo
               />
             </div>
           ) : sel ? (
-            <div className={`grid items-start gap-6 ${side ? 'grid-cols-[minmax(0,1fr)_300px]' : 'grid-cols-1'}`}>
+            <div className={`grid items-start gap-5 ${side ? 'grid-cols-[minmax(0,1fr)_320px]' : 'grid-cols-1'}`}>
               <motion.div key={sel.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={SPRING.soft}>
                 <SubjectPanel s={sel} wide={!!side} />
               </motion.div>

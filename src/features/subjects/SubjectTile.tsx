@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { motion } from 'framer-motion'
 import type { Subject } from '../../lib/types'
 import { accentRgb } from '../../lib/accents'
@@ -11,22 +10,15 @@ import {
   minGradeToPass,
   realEvaluationCount,
 } from '../../lib/grades'
-import { RAISED, RAISED_LIGHT } from '../../components/ui/relief'
+import { RAISED } from '../../components/ui/relief'
+import { Chip, Dots, PANEL_SHADOW } from '../../components/ui/Panel'
 
 export type Tone = 'green' | 'amber' | 'red' | 'gray'
 
-/** Chip de estado (fondo suave + texto del tono). */
-export const CHIP: Record<Tone, string> = {
-  green: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
-  amber: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
-  red: 'bg-rose-500/10 text-rose-600 dark:text-rose-300',
-  gray: 'bg-ink/[0.06] text-ink/50',
-}
-
-/** Texto grande del tono (ej: "Necesitas 5,0"). */
+/** Texto del tono (ej: "Apruebas" en verde). */
 export const TONE_TEXT: Record<Tone, string> = {
   green: 'text-emerald-600 dark:text-emerald-300',
-  amber: 'text-amber-500 dark:text-amber-300',
+  amber: 'text-amber-600 dark:text-amber-300',
   red: 'text-rose-500 dark:text-rose-300',
   gray: 'text-ink/40',
 }
@@ -53,64 +45,19 @@ export function subjectStatus(s: Subject): { label: string; tone: Tone } {
   }
 }
 
-/** Anillo de progreso del color del ramo (cuántas notas llevas puestas). */
-export function ProgressRing({
-  graded,
-  total,
-  rgb,
-  size = 116,
-  stroke = 10,
-  children,
-}: {
-  graded: number
-  total: number
-  rgb: string
-  size?: number
-  stroke?: number
-  children: ReactNode
-}) {
-  const r = (size - stroke) / 2
-  const c = 2 * Math.PI * r
-  const p = total ? graded / total : 0
-  return (
-    <div className="relative shrink-0" style={{ width: size, height: size }}>
-      <svg viewBox={`0 0 ${size} ${size}`} className="h-full w-full -rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-ink/[0.08]" />
-        {graded > 0 && (
-          <motion.circle
-            cx={size / 2}
-            cy={size / 2}
-            r={r}
-            fill="none"
-            stroke={`rgb(${rgb})`}
-            strokeWidth={stroke}
-            strokeLinecap="round"
-            strokeDasharray={c}
-            initial={{ strokeDashoffset: c }}
-            animate={{ strokeDashoffset: c * (1 - p) }}
-            transition={SPRING.soft}
-          />
-        )}
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">{children}</div>
-    </div>
-  )
-}
-
 /**
- * Tarjeta de un ramo: barra de su color, nombre, promedio grande, anillo con
- * las notas puestas y chip de estado. La usan el Inicio y la Calculadora (PC).
+ * Tarjeta de un ramo en la fila de la Calculadora (PC): punto del color del
+ * ramo, estado, nombre, promedio grande y las notas puestas en puntos. La
+ * elegida se pinta oscura, como la pestaña activa.
  */
 export function SubjectTile({
   subject,
   onClick,
   selected = false,
-  index = 0,
 }: {
   subject: Subject
   onClick: () => void
   selected?: boolean
-  index?: number
 }) {
   const rgb = accentRgb(subject.color ?? 'gray')
   const cur = currentGrade(subject)
@@ -120,40 +67,44 @@ export function SubjectTile({
 
   return (
     <motion.button
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: selected ? -3 : 0, transition: { ...SPRING.soft, delay: index * 0.035 } }}
-      whileHover={{ y: -3 }}
+      whileHover={{ y: -2 }}
       whileTap={{ scale: 0.97 }}
+      transition={SPRING.press}
       onClick={onClick}
-      style={{
-        ...RAISED_LIGHT,
-        ...(selected ? { boxShadow: `0 0 0 2px rgb(${rgb}), 0 10px 24px -12px rgb(${rgb} / 0.55)` } : null),
-      }}
-      className="relative flex h-full min-h-[172px] w-full gap-3 overflow-hidden rounded-[22px] bg-[rgb(var(--card))] p-3.5 text-left ring-1 ring-ink/[0.05]"
+      aria-pressed={selected}
+      style={selected ? { boxShadow: '0 16px 30px -18px rgb(0 0 0 / 0.55)' } : PANEL_SHADOW}
+      className={`flex h-full min-h-[150px] w-full flex-col rounded-[24px] p-4 text-left transition-colors duration-200 ${
+        selected ? 'bg-ink text-surface' : 'bg-[rgb(var(--card))] ring-1 ring-ink/[0.045]'
+      }`}
     >
+      <span className="flex items-center justify-between gap-2">
+        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ ...RAISED, backgroundColor: `rgb(${rgb})` }} />
+        {selected ? (
+          <span className="truncate text-[12.5px] font-semibold text-surface/60">{st.label}</span>
+        ) : (
+          <Chip tone={st.tone}>{st.label}</Chip>
+        )}
+      </span>
       <span
-        aria-hidden
-        className="w-[5px] shrink-0 self-stretch rounded-full"
-        style={{ ...RAISED, backgroundColor: `rgb(${rgb})` }}
-      />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <p className="line-clamp-2 min-h-[2.3em] text-[15px] font-bold leading-[1.15] tracking-[-0.01em] text-ink">
-          {subject.name}
-        </p>
-        <div className="mt-2 flex items-center justify-between gap-2">
-          <span className="text-[30px] font-black leading-none tracking-[-0.03em] tabular-nums text-ink">
-            {cur == null ? '—' : formatGrade(cur)}
-          </span>
-          <ProgressRing graded={graded} total={total} rgb={rgb} size={54} stroke={6}>
-            <span className="text-[12.5px] font-bold tabular-nums text-ink">
-              {graded}/{total}
-            </span>
-          </ProgressRing>
-        </div>
-        <span className={`mt-auto self-center rounded-full px-3 py-1 text-[12.5px] font-semibold ${CHIP[st.tone]}`}>
-          {st.label}
+        className={`mt-3 line-clamp-2 text-[15px] font-semibold leading-snug ${selected ? 'text-surface' : 'text-ink'}`}
+      >
+        {subject.name}
+      </span>
+      <span className="mt-auto flex items-end justify-between gap-2 pt-3">
+        <span
+          className={`text-[30px] font-bold leading-none tracking-[-0.03em] tabular-nums ${selected ? 'text-surface' : 'text-ink'}`}
+        >
+          {cur == null ? '–' : formatGrade(cur)}
         </span>
-      </div>
+        {total > 0 && (
+          <span className="flex flex-col items-end gap-1">
+            <Dots done={graded} total={total} rgb={selected ? undefined : rgb} inverted={selected} />
+            <span className={`text-[12px] font-medium tabular-nums ${selected ? 'text-surface/50' : 'text-ink/40'}`}>
+              {graded}/{total} notas
+            </span>
+          </span>
+        )}
+      </span>
     </motion.button>
   )
 }

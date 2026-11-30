@@ -405,3 +405,20 @@ export function PaperclipIcon({ className }: IconProps) {
     </svg>
   )
 }
+
+export function ArrowUpRightIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M7 17 17 7" />
+      <path d="M8.5 7H17v8.5" />
+    </svg>
+  )
+}
+
+export function BookIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4.5 18.5v-13A2.5 2.5 0 0 1 7 3h12.5v18H7a2.5 2.5 0 0 1 0-5h12.5" />
+    </svg>
+  )
+}
