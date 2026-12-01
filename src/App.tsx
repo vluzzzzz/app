@@ -4,6 +4,7 @@ import { AnimatedMesh } from './components/background/AnimatedMesh'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { TabBar, type TabId } from './components/ui/TabBar'
 import { Sidebar } from './components/ui/Sidebar'
+import { TopBar } from './components/ui/TopBar'
 import { AppMenuSheet } from './components/ui/AppMenuSheet'
 import { ChatDock } from './features/chat/ChatDock'
 import { useIsDesktop } from './lib/useIsDesktop'
@@ -172,18 +173,15 @@ export default function App() {
         <Onboarding />
       ) : (
       <>
-      <div className="h-full lg:flex">
-        {/* Montaje EXCLUYENTE: Sidebar (PC) o TabBar (celu), nunca ambos —
+      <div className="h-full lg:grid lg:grid-cols-[auto_minmax(0,1fr)] lg:grid-rows-[auto_minmax(0,1fr)]">
+        {/* Montaje EXCLUYENTE: barra + riel (PC) o TabBar (celu), nunca ambos —
             dos navs con layout animations a la vez confunden a framer. */}
+        {isDesktop && <TopBar navigate={nav} onOpenMenu={() => setMenuOpen(true)} />}
         {isDesktop && (
-          <Sidebar
-            active={route.name === 'subject' ? 'calculadora' : route.name}
-            navigate={nav}
-            onOpenMenu={() => setMenuOpen(true)}
-          />
+          <Sidebar active={route.name === 'subject' ? 'calculadora' : route.name} navigate={nav} />
         )}
 
-        <main className="mx-auto h-full w-full max-w-md overflow-hidden lg:min-w-0 lg:max-w-none lg:flex-1">
+        <main className="mx-auto h-full w-full max-w-md overflow-hidden lg:min-h-0 lg:min-w-0 lg:max-w-none">
           {/* Entrada por `key` (sin `exit` bloqueante) → nunca se queda en blanco al
               navegar rápido. Un ErrorBoundary por ruta captura un crash de página y se
               reinicia solo al cambiar de pestaña. */}

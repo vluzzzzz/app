@@ -7,6 +7,8 @@ export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
+      // Pantallas de PC bajas (notebooks de 768 px de alto): el Inicio se compacta.
+      screens: { short: { raw: '(min-width: 1024px) and (max-height: 860px)' } },
       colors: {
         // Colores semánticos ligados a variables CSS (cambian con el tema).
         // `ink` = color de texto/acento neutro; `surface` = fondo de la app.

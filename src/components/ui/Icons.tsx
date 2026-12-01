@@ -468,3 +468,4 @@ export const DownloadIcon = strokeIcon(['M12 4v11', 'm7.5 10.5 4.5 4.5 4.5-4.5',
 export const UploadIcon = strokeIcon(['M12 16V5', 'm7.5 9.5 4.5-4.5 4.5 4.5', 'M5 20h14'])
 export const CloseIcon = strokeIcon(['M6 6l12 12M18 6 6 18'], 2.2)
 export const ReplyIcon = strokeIcon(['M9 14 4 9l5-5', 'M4 9h10a6 6 0 0 1 6 6v4'])
+export const FeedbackIcon = strokeIcon(['M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H9l-5 4z', 'M12 7.5v3.5', 'M12 13.6h.01'])
