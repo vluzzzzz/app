@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { MotionConfig, motion } from 'framer-motion'
 import type { Route } from '../App'
 import type { CalendarEvent, GradeScale, Subject, Task } from '../lib/types'
@@ -9,10 +9,11 @@ import { accentRgb } from '../lib/accents'
 import { avatarSrc } from '../lib/avatars'
 import { formatGrade } from '../lib/format'
 import { EASE, SPRING } from '../lib/motion'
-import { currentGrade, gradedEvaluationCount, maxPossibleFinal, minGradeToPass, realEvaluationCount } from '../lib/grades'
+import { currentGrade, maxPossibleFinal } from '../lib/grades'
 import { DAY_NAMES, MONTH_NAMES, classesForDay, eventsOn, toDateKey, toMinutes, weekday } from '../lib/schedule'
 import { TaskEditor } from '../features/tasks/TaskEditor'
-import { subjectStatus } from '../features/subjects/SubjectTile'
+import { RamoCard, RamosDrive, cardRgb } from '../features/subjects/RamosDrive'
+import { listFiles } from '../lib/files'
 import { RAISED } from '../components/ui/relief'
 import { Panel } from '../components/ui/Panel'
 import {
@@ -37,8 +38,6 @@ const AHEAD_DAYS = 7
 const PENDING_DAYS = 14
 const CHART_MAX = 8
 const ROW_H = 46
-/** Color fijo para ramos grises/negros: el gris claro no deja leer el texto blanco. */
-const INK_CARD = '39 39 42'
 
 const shortDay = (d: Date) => DAY_NAMES[weekday(d)].slice(0, 3).toLowerCase()
 const shortMonth = (d: Date) => MONTH_NAMES[d.getMonth()].slice(0, 3).toLowerCase()
@@ -57,7 +56,6 @@ const fold = (s: string) =>
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase()
-const cardRgb = (color?: string) => (!color || color === 'gray' || color === 'black' ? INK_CARD : accentRgb(color))
 
 /**
  * Semestre en curso a partir del mes de ingreso: bloques de 6 meses desde
@@ -108,6 +106,18 @@ export function InicioDesktop({ navigate }: { navigate: (r: Route) => void }) {
 
   const [taskOpen, setTaskOpen] = useState(false)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
+  // Carpetas de los ramos: null = cerrado, '' = todos, id = la carpeta de ese ramo.
+  const [drive, setDrive] = useState<string | null>(null)
+  const [fileCounts, setFileCounts] = useState<Record<string, number>>({})
+
+  useEffect(() => {
+    listFiles()
+      .then((r) => setFileCounts(r.counts))
+      .catch(() => {
+        /* sin nube: las tarjetas no muestran cuántos archivos hay */
+      })
+  }, [])
+  const onCounts = useCallback((c: Record<string, number>) => setFileCounts(c), [])
 
   // La bajada (clases que quedan) se actualiza sola.
   const [, setTick] = useState(0)
@@ -322,7 +332,7 @@ export function InicioDesktop({ navigate }: { navigate: (r: Route) => void }) {
             <div className="flex items-center gap-3">
               <button
                 type="button"
-                onClick={() => navigate({ name: 'calculadora' })}
+                onClick={() => setDrive('')}
                 className="flex min-w-0 flex-1 items-center gap-3 text-left"
               >
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] text-ink/70 ring-1 ring-ink/[0.1]">
@@ -332,7 +342,7 @@ export function InicioDesktop({ navigate }: { navigate: (r: Route) => void }) {
               </button>
               <button
                 type="button"
-                onClick={() => navigate({ name: 'calculadora' })}
+                onClick={() => setDrive('')}
                 className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-ink/[0.05] px-3.5 text-[13px] font-semibold text-ink/70 transition-colors hover:bg-ink/[0.08] hover:text-ink"
               >
                 Ver todos <ArrowUpRightIcon className="h-3.5 w-3.5" />
@@ -349,7 +359,14 @@ export function InicioDesktop({ navigate }: { navigate: (r: Route) => void }) {
                 </button>
               ) : (
                 subjects.map((s, i) => (
-                  <SubjectCard key={s.id} s={s} index={i} onClick={() => navigate({ name: 'calculadora', id: s.id })} />
+                  <RamoCard
+                    key={s.id}
+                    s={s}
+                    index={i}
+                    files={fileCounts[s.id]}
+                    onClick={() => setDrive(s.id)}
+                    className="h-full max-h-[150px] min-h-[96px] w-[212px]"
+                  />
                 ))
               )}
             </div>
@@ -373,6 +390,14 @@ export function InicioDesktop({ navigate }: { navigate: (r: Route) => void }) {
       </div>
 
       <TaskEditor open={taskOpen} onClose={() => setTaskOpen(false)} task={editingTask} />
+      <RamosDrive
+        open={drive !== null}
+        onClose={() => setDrive(null)}
+        subjects={subjects}
+        startWith={drive || null}
+        navigate={navigate}
+        onCounts={onCounts}
+      />
     </MotionConfig>
   )
 }
@@ -658,53 +683,6 @@ function GradesChart({ subjects, scale, pop }: { subjects: Subject[]; scale: Gra
         </div>
       )}
     </div>
-  )
-}
-
-/** Tarjeta de un ramo, con forma de tarjeta bancaria y el color del ramo. */
-function SubjectCard({ s, index, onClick }: { s: Subject; index: number; onClick: () => void }) {
-  const rgb = cardRgb(s.color)
-  const cur = currentGrade(s)
-  const total = realEvaluationCount(s)
-  const done = gradedEvaluationCount(s)
-  const st = subjectStatus(s)
-  const need = minGradeToPass(s)
-  return (
-    <motion.button
-      type="button"
-      initial={{ opacity: 0, x: 16 }}
-      animate={{ opacity: 1, x: 0 }}
-      transition={{ ...SPRING.soft, delay: 0.1 + index * 0.05 }}
-      whileHover={{ y: -2 }}
-      whileTap={{ scale: 0.98 }}
-      onClick={onClick}
-      className="relative flex h-full max-h-[150px] min-h-[96px] w-[212px] shrink-0 flex-col overflow-hidden rounded-[20px] px-4 py-3.5 text-left text-white outline-none focus-visible:ring-2 focus-visible:ring-ink/30"
-      style={{ ...RAISED, backgroundColor: `rgb(${rgb})` }}
-    >
-      <span className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-white/[0.09]" />
-      <span className="relative flex items-center justify-between gap-2">
-        <span className="truncate rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-black/75">{st.label}</span>
-        <FolderIcon className="h-[17px] w-[17px] shrink-0 text-white/75" />
-      </span>
-      <span className="relative mt-auto block pt-2">
-        <span className="block truncate text-[15px] font-semibold leading-snug" title={s.name}>
-          {s.name}
-        </span>
-        <span className="mt-0.5 flex items-center gap-3 overflow-hidden text-[12px] text-white/70">
-          <CardField label="Nota" value={cur == null ? '–' : formatGrade(cur)} />
-          {total > 0 && <CardField label="Notas" value={`${done}/${total}`} />}
-          {need.status === 'ALCANZABLE' && need.needed != null && <CardField label="Necesitas" value={formatGrade(need.needed)} />}
-        </span>
-      </span>
-    </motion.button>
-  )
-}
-
-function CardField({ label, value }: { label: string; value: string }) {
-  return (
-    <span className="shrink-0 whitespace-nowrap">
-      {label} <b className="font-semibold tabular-nums text-white">{value}</b>
-    </span>
   )
 }
 

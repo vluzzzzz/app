@@ -21,6 +21,26 @@ const MIMES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'imag
 const TIPOS = ['control', 'prueba', 'examen', 'taller', 'apunte', 'otro']
 const PUBLIC_COLS = 'uid, handle, nombre, universidad, carrera, semestre, color, avatar, bio'
 
+// Carpeta de cada ramo: bucket aparte y tope por usuario.
+const RAMOS_BUCKET = 'ramos'
+const RAMO_MAX_FILE = 25 * 1024 * 1024
+const RAMO_QUOTA = 100 * 1024 * 1024
+const RAMO_MIMES = [
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'text/plain',
+]
+const FILE_COLS = 'id, subject_id, name, mime, size, created_at'
+
 const ALLOWED_ORIGINS = ['https://brrody.app', 'https://www.brrody.app', 'http://localhost:5173']
 
 const JWKS = createRemoteJWKSet(
@@ -122,6 +142,27 @@ async function signedUpload(path: string) {
   const r = await sb.storage.from(BUCKET).createSignedUploadUrl(path)
   if (r.error || !r.data) throw new Fail('ERROR_ARCHIVO', 500)
   return { url: r.data.signedUrl, path }
+}
+
+/** Id local de un ramo (makeId del cliente). */
+const subjectId = (v: unknown): string => {
+  const s = String(v ?? '')
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(s)) throw new Fail('DATO_INVALIDO')
+  return s
+}
+
+/** Bytes que el usuario ya ocupa en sus carpetas. */
+async function ramoUsage(uid: string): Promise<number> {
+  const rows = check(await sb.from('ramo_archivos').select('size').eq('uid', uid)) ?? []
+  return rows.reduce((acc: number, r: { size: number }) => acc + Number(r.size), 0)
+}
+
+async function ownFile(uid: string, v: unknown) {
+  const row = check(
+    await sb.from('ramo_archivos').select(`${FILE_COLS}, uid, path`).eq('id', int(v, 1, Number.MAX_SAFE_INTEGER)).maybeSingle(),
+  )
+  if (!row || row.uid !== uid) throw new Fail('NO_EXISTE', 404)
+  return row
 }
 
 function checkFile(b: Record<string, unknown>) {
@@ -479,6 +520,81 @@ const actions: Record<string, Handler> = {
     const row = check(await sb.from('pautas').select('titulo, mime').eq('id', id).single())
     const ext = row.mime === 'application/pdf' ? 'pdf' : String(row.mime).split('/')[1]
     return { charged: r.charged, url: await signedDownload(r.path, `${safeName(row.titulo)}.${ext}`) }
+  },
+
+  // ---------- carpeta de cada ramo ----------
+  // Sin `subject`: cuántos archivos tiene cada ramo y cuánto espacio usa.
+  // Con `subject`: además, la lista de archivos de ese ramo.
+  async files(uid, b) {
+    const rows = check(await sb.from('ramo_archivos').select('subject_id, size').eq('uid', uid)) ?? []
+    const counts: Record<string, number> = {}
+    let used = 0
+    for (const r of rows as { subject_id: string; size: number }[]) {
+      counts[r.subject_id] = (counts[r.subject_id] ?? 0) + 1
+      used += Number(r.size)
+    }
+    const out: Record<string, unknown> = { counts, used, quota: RAMO_QUOTA }
+    if (b.subject != null) {
+      out.files =
+        check(
+          await sb
+            .from('ramo_archivos')
+            .select(FILE_COLS)
+            .eq('uid', uid)
+            .eq('subject_id', subjectId(b.subject))
+            .order('created_at', { ascending: false }),
+        ) ?? []
+    }
+    return out
+  },
+
+  async fileUploadUrl(uid, b) {
+    const subject = subjectId(b.subject)
+    const size = int(b.size, 1, RAMO_MAX_FILE)
+    if (!RAMO_MIMES.includes(String(b.mime ?? ''))) throw new Fail('TIPO_ARCHIVO_RAMO')
+    if ((await ramoUsage(uid)) + size > RAMO_QUOTA) throw new Fail('SIN_ESPACIO')
+    const path = `${uid}/${subject}/${crypto.randomUUID()}`
+    const r = await sb.storage.from(RAMOS_BUCKET).createSignedUploadUrl(path)
+    if (r.error || !r.data) throw new Fail('ERROR_ARCHIVO', 500)
+    return { url: r.data.signedUrl, path }
+  },
+
+  // Registra lo que se subió. El tamaño sale del archivo guardado, no del cliente.
+  async fileCreate(uid, b) {
+    const subject = subjectId(b.subject)
+    const path = text(b.path, 200, 10)
+    const dir = `${uid}/${subject}`
+    if (!path.startsWith(`${dir}/`)) throw new Fail('NO_PERMITIDO', 403)
+    const key = path.slice(dir.length + 1)
+    const listed = await sb.storage.from(RAMOS_BUCKET).list(dir, { search: key, limit: 1 })
+    const obj = listed.data?.find((o) => o.name === key)
+    if (listed.error || !obj) throw new Fail('ERROR_ARCHIVO')
+    const size = Number(obj.metadata?.size ?? 0)
+    const mime = String(obj.metadata?.mimetype ?? '')
+    if (!size || !RAMO_MIMES.includes(mime) || (await ramoUsage(uid)) + size > RAMO_QUOTA) {
+      await sb.storage.from(RAMOS_BUCKET).remove([path])
+      throw new Fail(size && RAMO_MIMES.includes(mime) ? 'SIN_ESPACIO' : 'TIPO_ARCHIVO_RAMO')
+    }
+    const name = text(b.name, 160, 1)
+    return check(
+      await sb.from('ramo_archivos').insert({ uid, subject_id: subject, name, mime, size, path }).select(FILE_COLS).single(),
+    )
+  },
+
+  async fileOpen(uid, b) {
+    const row = await ownFile(uid, b.id)
+    const r = await sb.storage
+      .from(RAMOS_BUCKET)
+      .createSignedUrl(row.path, 300, b.download ? { download: row.name } : undefined)
+    if (r.error || !r.data) throw new Fail('ERROR_ARCHIVO', 500)
+    return { url: r.data.signedUrl }
+  },
+
+  async fileDelete(uid, b) {
+    const row = await ownFile(uid, b.id)
+    await sb.storage.from(RAMOS_BUCKET).remove([row.path])
+    check(await sb.from('ramo_archivos').delete().eq('id', row.id))
+    return { ok: true }
   },
 }
 

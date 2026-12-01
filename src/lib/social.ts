@@ -84,6 +84,8 @@ const MESSAGES: Record<string, string> = {
   NO_ACTIVADA: 'La comunidad todavía no está activada.',
   RED: 'Sin conexión. Revisa tu internet.',
   ERROR_ARCHIVO: 'No se pudo procesar el archivo.',
+  TIPO_ARCHIVO_RAMO: 'Ese tipo de archivo no se puede guardar. Sube PDF, imágenes, Word, PowerPoint, Excel o texto.',
+  SIN_ESPACIO: 'No te queda espacio. Borra archivos que ya no uses para subir más.',
 }
 
 /** Texto para mostrarle al usuario a partir de un error. */
