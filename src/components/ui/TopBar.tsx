@@ -1,21 +1,20 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import type { Route } from '../../App'
 import type { Task } from '../../lib/types'
 import { useAppStore } from '../../store/useAppStore'
 import { useSocial } from '../../features/social/store'
-import { avatarSrc } from '../../lib/avatars'
 import { accentRgb } from '../../lib/accents'
 import { SPRING } from '../../lib/motion'
 import { DAY_NAMES, eventsOn, toDateKey, weekday } from '../../lib/schedule'
 import { TaskEditor } from '../../features/tasks/TaskEditor'
-import { PANEL_SHADOW } from './Panel'
 import {
   BellIcon,
   BookIcon,
   CalendarIcon,
   CheckCircleIcon,
-  ChevronDown,
+  FolderOutlineIcon,
+  HomeIcon,
   MessageIcon,
   NavIcon,
   SearchIcon,
@@ -26,7 +25,6 @@ const NOTIFY_DAYS = 3
 
 const PAGES: { label: string; route: Route }[] = [
   { label: 'Inicio', route: { name: 'inicio' } },
-  { label: 'Calculadora', route: { name: 'calculadora' } },
   { label: 'Horario', route: { name: 'horario' } },
   { label: 'Calendario', route: { name: 'calendario' } },
   { label: 'Muro', route: { name: 'muro' } },
@@ -42,17 +40,6 @@ const fold = (s: string) =>
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase()
-
-function Pill({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return (
-    <div
-      className={`flex h-14 items-center rounded-full bg-[rgb(var(--card))] ring-1 ring-ink/[0.045] ${className}`}
-      style={PANEL_SHADOW}
-    >
-      {children}
-    </div>
-  )
-}
 
 function IconButton({
   label,
@@ -72,7 +59,7 @@ function IconButton({
       aria-label={label}
       aria-expanded={pressed}
       title={label}
-      className={`relative flex h-10 w-10 items-center justify-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ink/25 [&>svg]:h-[21px] [&>svg]:w-[21px] ${
+      className={`relative flex h-9 w-9 items-center justify-center rounded-lg outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ink/25 [&>svg]:h-[19px] [&>svg]:w-[19px] ${
         pressed ? 'bg-ink/[0.07] text-ink' : 'text-ink/60 hover:bg-ink/[0.05] hover:text-ink'
       }`}
     >
@@ -100,7 +87,7 @@ function Popover({ open, onClose, children }: { open: boolean; onClose: () => vo
             exit={{ opacity: 0, scale: 0.96, y: -4, transition: { duration: 0.14 } }}
             transition={SPRING.panel}
             style={{ transformOrigin: 'top right', boxShadow: '0 24px 60px -24px rgb(0 0 0 / 0.35), 0 1px 2px rgb(0 0 0 / 0.05)' }}
-            className="absolute right-0 top-full z-50 mt-3 w-[400px] overflow-hidden rounded-[24px] bg-[rgb(var(--card))] ring-1 ring-ink/[0.06]"
+            className="absolute right-0 top-full z-50 mt-2 w-[400px] overflow-hidden rounded-2xl bg-[rgb(var(--card))] ring-1 ring-ink/[0.08]"
           >
             {children}
           </motion.div>
@@ -151,20 +138,60 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
+type Crumb = { label: string; go?: Route; icon?: ReactNode }
+
+/** Ruta de la página abierta: "Ramos / Cálculo II / Apuntes". */
+function crumbsOf(route: Route, ctx: { subjects: ReturnType<typeof useAppStore.getState>['subjects']; chatTitle: string | null }): Crumb[] {
+  const home: Crumb = { label: 'Inicio', go: { name: 'inicio' }, icon: <HomeIcon /> }
+  switch (route.name) {
+    case 'inicio':
+      return [home, { label: ctx.chatTitle ?? 'Nuevo chat' }]
+    case 'calendario':
+      return [home, { label: 'Calendario' }]
+    case 'horario':
+      return [home, { label: 'Horario' }]
+    case 'muro':
+    case 'mensajes':
+    case 'pautas':
+    case 'brods':
+      return [home, { label: 'Comunidad', go: { name: 'muro' } }, { label: route.name[0].toUpperCase() + route.name.slice(1) }]
+    case 'settings':
+      return [home, { label: 'Ajustes' }]
+    case 'profile':
+      return [home, { label: 'Perfil' }]
+    case 'nuevo-ramo':
+      return [home, { label: 'Ramos' }, { label: 'Nuevo ramo' }]
+    case 'ramo': {
+      const s = ctx.subjects.find((x) => x.id === route.id)
+      if (!s) return [home, { label: 'Ramos' }]
+      const out: Crumb[] = [home, { label: 'Ramos' }, { label: s.name, go: { name: 'ramo', id: s.id, tab: 'archivos' } }]
+      if (route.tab === 'calculadora') return [...out, { label: 'Calculadora' }]
+      const path: Crumb[] = []
+      let f = s.folders?.find((x) => x.id === route.folder)
+      while (f) {
+        path.unshift({ label: f.name, go: { name: 'ramo', id: s.id, tab: 'archivos', folder: f.id } })
+        const parentId = f.parentId
+        f = parentId ? s.folders?.find((x) => x.id === parentId) : undefined
+      }
+      return [...out, ...path]
+    }
+    default:
+      return [home]
+  }
+}
+
 const whenLabel = (inDays: number, d: Date) =>
   inDays === 0 ? 'Hoy' : inDays === 1 ? 'Mañana' : `${DAY_NAMES[weekday(d)]} ${d.getDate()}`
 
 /**
- * Barra de arriba del modo PC: logo a la izquierda; búsqueda, avisos y el
- * perfil (abre el menú de la app) a la derecha.
+ * Barra de arriba de la columna de contenido (PC): la ruta de la página a la
+ * izquierda; la búsqueda (Ctrl+K) y los avisos a la derecha.
  */
-export function TopBar({ navigate, onOpenMenu }: { navigate: (r: Route) => void; onOpenMenu: () => void }) {
-  const userName = useAppStore((s) => s.userName)
-  const avatar = useAppStore((s) => s.avatar)
+export function TopBar({ route, navigate }: { route: Route; navigate: (r: Route) => void }) {
   const subjects = useAppStore((s) => s.subjects)
+  const chat = useAppStore((s) => s.chat)
   const tasks = useAppStore((s) => s.tasks)
   const events = useAppStore((s) => s.events)
-  const profile = useSocial((s) => s.profile)
   const unread = useSocial((s) => s.unread)
 
   const [panel, setPanel] = useState<'search' | 'bell' | null>(null)
@@ -205,8 +232,12 @@ export function TopBar({ navigate, onOpenMenu }: { navigate: (r: Route) => void;
   const results = useMemo(() => {
     if (!q) return null
     const has = (s?: string) => !!s && fold(s).includes(q)
+    const folders = subjects.flatMap((s) =>
+      (s.folders ?? []).filter((f) => has(f.name)).map((f) => ({ s, f })),
+    )
     return {
       subjects: subjects.filter((s) => has(s.name)).slice(0, 5),
+      folders: folders.slice(0, 5),
       tasks: tasks.filter((t) => has(t.title)).slice(0, 5),
       events: events.filter((e) => has(e.title)).slice(0, 5),
       pages: PAGES.filter((p) => has(p.label)),
@@ -214,14 +245,18 @@ export function TopBar({ navigate, onOpenMenu }: { navigate: (r: Route) => void;
   }, [q, subjects, tasks, events])
   const firstResult = (): (() => void) | null => {
     if (!results) return null
-    if (results.subjects[0]) return () => go({ name: 'calculadora', id: results.subjects[0].id })
+    if (results.subjects[0]) return () => go({ name: 'ramo', id: results.subjects[0].id, tab: 'archivos' })
+    if (results.folders[0]) {
+      const { s, f } = results.folders[0]
+      return () => go({ name: 'ramo', id: s.id, tab: 'archivos', folder: f.id })
+    }
     if (results.tasks[0]) return () => openTask(results.tasks[0])
     if (results.events[0]) return () => go({ name: 'calendario' })
     if (results.pages[0]) return () => go(results.pages[0].route)
     return null
   }
   const total = results
-    ? results.subjects.length + results.tasks.length + results.events.length + results.pages.length
+    ? results.subjects.length + results.folders.length + results.tasks.length + results.events.length + results.pages.length
     : 0
 
   // ---------- Avisos ----------
@@ -246,34 +281,50 @@ export function TopBar({ navigate, onOpenMenu }: { navigate: (r: Route) => void;
   }
   const alertCount = (unread > 0 ? 1 : 0) + (overdue.length ? 1 : 0) + (dueToday.length ? 1 : 0) + soon.length
 
-  const name = profile?.nombre || userName || 'Estudiante'
-  const handle = profile?.handle ? `@${profile.handle}` : 'Crea tu @ en la comunidad'
+  const chatTitle = chat.length ? (chat.find((m) => m.role === 'user')?.text.slice(0, 48) ?? null) : null
+  const crumbs = crumbsOf(route, { subjects, chatTitle })
 
   return (
-    <header className="relative z-40 col-span-2 flex items-center justify-between gap-4 px-6 pb-4 pt-5 short:pb-3 short:pt-3">
-      <button
-        type="button"
-        onClick={() => navigate({ name: 'inicio' })}
-        className="flex h-14 items-center gap-2.5 rounded-full bg-[rgb(var(--card))] pl-2 pr-5 ring-1 ring-ink/[0.045] outline-none focus-visible:ring-2 focus-visible:ring-ink/25"
-        style={PANEL_SHADOW}
-      >
-        <img src="/logoapp.png" alt="" className="h-10 w-10 rounded-full object-contain" />
-        <span className="text-[18px] font-bold tracking-[-0.01em] text-ink">Brody</span>
-      </button>
+    <header className="relative z-40 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-ink/[0.06] px-6">
+      <nav aria-label="Ruta" className="flex min-w-0 items-center gap-1.5 text-[13.5px]">
+        {crumbs.map((c, i) => {
+          const last = i === crumbs.length - 1
+          return (
+            <Fragment key={i}>
+              {i > 0 && <span className="text-ink/25">/</span>}
+              {c.go && !last ? (
+                <button
+                  type="button"
+                  onClick={() => navigate(c.go!)}
+                  className="flex shrink-0 items-center gap-1.5 rounded-md px-1 py-0.5 text-ink/55 transition-colors hover:text-ink [&>svg]:h-4 [&>svg]:w-4"
+                >
+                  {c.icon}
+                  {c.label}
+                </button>
+              ) : (
+                <span className={`flex min-w-0 items-center gap-1.5 px-1 [&>svg]:h-4 [&>svg]:w-4 ${last ? 'font-medium text-ink' : 'text-ink/55'}`}>
+                  {c.icon}
+                  <span className="truncate">{c.label}</span>
+                </span>
+              )}
+            </Fragment>
+          )
+        })}
+      </nav>
 
       <div className="flex items-center gap-3">
         <div className="relative">
-          <Pill className="gap-1 px-2">
+          <div className="flex items-center gap-1">
             <IconButton label="Buscar (Ctrl+K)" pressed={panel === 'search'} onClick={() => setPanel(panel === 'search' ? null : 'search')}>
               <SearchIcon />
             </IconButton>
             <IconButton label="Avisos" pressed={panel === 'bell'} onClick={() => setPanel(panel === 'bell' ? null : 'bell')}>
               <BellIcon />
               {alertCount > 0 && (
-                <span className="absolute right-[9px] top-[9px] h-2 w-2 rounded-full bg-rose-500 ring-2 ring-[rgb(var(--card))]" />
+                <span className="absolute right-[7px] top-[7px] h-2 w-2 rounded-full bg-rose-500 ring-2 ring-[rgb(var(--surface))]" />
               )}
             </IconButton>
-          </Pill>
+          </div>
 
           <Popover open={panel === 'search'} onClose={close}>
             <form
@@ -316,8 +367,21 @@ export function TopBar({ navigate, onOpenMenu }: { navigate: (r: Route) => void;
                           key={s.id}
                           rgb={accentRgb(s.color ?? 'gray')}
                           title={s.name}
-                          sub="Abrir en la calculadora"
-                          onClick={() => go({ name: 'calculadora', id: s.id })}
+                          sub="Abrir el ramo"
+                          onClick={() => go({ name: 'ramo', id: s.id, tab: 'archivos' })}
+                        />
+                      ))}
+                    </Group>
+                  )}
+                  {results.folders.length > 0 && (
+                    <Group title="Carpetas">
+                      {results.folders.map(({ s, f }) => (
+                        <ResultRow
+                          key={f.id}
+                          icon={<FolderOutlineIcon />}
+                          title={f.name}
+                          sub={s.name}
+                          onClick={() => go({ name: 'ramo', id: s.id, tab: 'archivos', folder: f.id })}
                         />
                       ))}
                     </Group>
@@ -407,23 +471,6 @@ export function TopBar({ navigate, onOpenMenu }: { navigate: (r: Route) => void;
             </div>
           </Popover>
         </div>
-
-        <button
-          type="button"
-          onClick={onOpenMenu}
-          aria-label="Abrir menú de la cuenta"
-          className="flex h-14 max-w-[280px] items-center gap-3 rounded-full bg-[rgb(var(--card))] pl-2 pr-4 text-left ring-1 ring-ink/[0.045] outline-none transition-colors hover:bg-ink/[0.02] focus-visible:ring-2 focus-visible:ring-ink/25"
-          style={PANEL_SHADOW}
-        >
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white ring-1 ring-ink/[0.06]">
-            <img src={avatarSrc(avatar || 'happy')} alt="" className="h-full w-full object-contain" />
-          </span>
-          <span className="min-w-0">
-            <span className="block truncate text-[14.5px] font-semibold leading-tight text-ink">{name}</span>
-            <span className="block truncate text-[12.5px] leading-tight text-ink/45">{handle}</span>
-          </span>
-          <ChevronDown className="ml-1 h-4 w-4 shrink-0 text-ink/40" />
-        </button>
       </div>
 
       <TaskEditor open={!!editing} onClose={() => setEditing(null)} task={editing} />

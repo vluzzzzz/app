@@ -69,6 +69,16 @@ export type AiResponse = {
 
 export type ChatRole = 'user' | 'assistant'
 
+/** Conversación guardada (la lista "Chats recientes"). */
+export type ChatThread = {
+  id: string
+  title: string
+  /** Ramo elegido como contexto (null = General). */
+  context: string | null
+  updatedAt: number
+  messages: ChatMessage[]
+}
+
 export type ChatMessage = {
   id: string
   role: ChatRole

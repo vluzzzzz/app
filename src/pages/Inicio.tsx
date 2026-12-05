@@ -8,7 +8,7 @@ import { AiBar } from '../features/chat/AiBar'
 import { RamosCarousel } from '../features/subjects/RamosCarousel'
 import { nextClassToday } from '../lib/schedule'
 import { useIsDesktop } from '../lib/useIsDesktop'
-import { InicioDesktop } from './InicioDesktop'
+import { ChatHome } from './ChatHome'
 import { TaskCard } from '../features/tasks/TaskCard'
 import { TaskEditor } from '../features/tasks/TaskEditor'
 import { DashedBox } from '../components/ui/DashedBox'
@@ -16,12 +16,12 @@ import { BellIcon, CalendarIcon, FileUploadIcon, PlusIcon } from '../components/
 
 const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 
-/** Selector: Home de PC (dashboard real) o la Home del celular, intacta. */
+/** Selector: Inicio de PC (el chat con Brody) o la Home del celular, intacta. */
 export function Inicio({ navigate }: { navigate: (r: Route) => void }) {
   const isDesktop = useIsDesktop()
   // Componentes separados (no un early-return con hooks después): así el árbol
   // de hooks de cada versión es independiente y cruzar el breakpoint no crashea.
-  return isDesktop ? <InicioDesktop navigate={navigate} /> : <InicioMobile navigate={navigate} />
+  return isDesktop ? <ChatHome /> : <InicioMobile navigate={navigate} />
 }
 
 function InicioMobile({ navigate }: { navigate: (r: Route) => void }) {

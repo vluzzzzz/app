@@ -20,6 +20,7 @@ import { Muro } from './pages/Muro'
 import { Mensajes } from './pages/Mensajes'
 import { Pautas } from './pages/Pautas'
 import { Brods } from './pages/Brods'
+import { RamoPage, NuevoRamoPage } from './pages/RamoPage'
 import { SocialToast } from './features/social/ui'
 import { useSocialBoot } from './features/social/store'
 import { AuthGate } from './features/auth/AuthGate'
@@ -44,6 +45,9 @@ export type Route =
   | { name: 'mensajes'; uid?: string }
   | { name: 'pautas' }
   | { name: 'brods' }
+  // Solo PC: el espacio de un ramo (Archivos | Calculadora) y el alta de un ramo.
+  | { name: 'ramo'; id: string; tab?: 'archivos' | 'calculadora'; folder?: string | null; file?: number }
+  | { name: 'nuevo-ramo' }
 
 const TAB_ROUTES: TabId[] = ['inicio', 'calculadora', 'horario', 'calendario']
 
@@ -73,22 +77,32 @@ export default function App() {
       /* sin storage */
     }
   }
-  // En PC, "ir al chat" significa abrir el panel lateral, no cambiar de página.
-  const nav = (r: Route) => {
-    if (isDesktop && r.name === 'chat') {
-      setChatDock(true)
-      return
+  // Las rutas del celular y las de PC no son las mismas: en PC el chat es el
+  // Inicio y la calculadora vive dentro de cada ramo; en el celular, al revés.
+  const toDesktop = (r: Route): Route => {
+    if (r.name === 'chat') return { name: 'inicio' }
+    if (r.name === 'subject') return { name: 'ramo', id: r.id, tab: 'calculadora' }
+    if (r.name === 'calculadora') {
+      if (r.add) return { name: 'nuevo-ramo' }
+      const id = r.id ?? useAppStore.getState().subjects[0]?.id
+      return id ? { name: 'ramo', id, tab: 'calculadora' } : { name: 'nuevo-ramo' }
     }
-    setRoute(r)
+    return r
   }
-  // Si se cruza el umbral de PC con el chat abierto como página → pasa al panel.
+  const toMobile = (r: Route): Route => {
+    if (r.name === 'ramo') return { name: 'subject', id: r.id }
+    if (r.name === 'nuevo-ramo') return { name: 'calculadora', add: true }
+    return r
+  }
+  const nav = (r: Route) => setRoute(isDesktop ? toDesktop(r) : toMobile(r))
+  // Al cruzar el umbral de PC, la página abierta se traduce a su equivalente.
   useEffect(() => {
-    if (isDesktop && route.name === 'chat') {
-      setRoute({ name: 'inicio' })
-      setChatDock(true)
-    }
+    setRoute((r) => {
+      const next = isDesktop ? toDesktop(r) : toMobile(r)
+      return next === r ? r : next
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isDesktop, route.name])
+  }, [isDesktop])
   const theme = useAppStore((s) => s.theme)
   const accent = useAppStore((s) => s.accent)
   const lite = useAppStore((s) => s.lite)
@@ -126,7 +140,12 @@ export default function App() {
   }, [accent, theme])
 
   const showTabBar = TAB_ROUTES.includes(route.name as TabId)
-  const key = route.name === 'subject' ? `subject-${route.id}` : route.name
+  const key =
+    route.name === 'subject'
+      ? `subject-${route.id}`
+      : route.name === 'ramo'
+        ? `ramo-${route.id}`
+        : route.name
 
   const showFps =
     typeof window !== 'undefined' &&
@@ -173,15 +192,13 @@ export default function App() {
         <Onboarding />
       ) : (
       <>
-      <div className="h-full lg:grid lg:grid-cols-[auto_minmax(0,1fr)] lg:grid-rows-[auto_minmax(0,1fr)]">
-        {/* Montaje EXCLUYENTE: barra + riel (PC) o TabBar (celu), nunca ambos —
-            dos navs con layout animations a la vez confunden a framer. */}
-        {isDesktop && <TopBar navigate={nav} onOpenMenu={() => setMenuOpen(true)} />}
-        {isDesktop && (
-          <Sidebar active={route.name === 'subject' ? 'calculadora' : route.name} navigate={nav} />
-        )}
+      <div className="h-full lg:flex">
+        {/* Montaje EXCLUYENTE: barra lateral (PC) o TabBar (celu), nunca ambos. */}
+        {isDesktop && <Sidebar route={route} navigate={nav} onOpenMenu={() => setMenuOpen(true)} />}
 
-        <main className="mx-auto h-full w-full max-w-md overflow-hidden lg:min-h-0 lg:min-w-0 lg:max-w-none">
+        <div className="mx-auto flex h-full w-full max-w-md flex-col lg:min-w-0 lg:max-w-none lg:flex-1">
+        {isDesktop && <TopBar route={route} navigate={nav} />}
+        <main className="h-full w-full overflow-hidden lg:min-h-0 lg:flex-1">
           {/* Entrada por `key` (sin `exit` bloqueante) → nunca se queda en blanco al
               navegar rápido. Un ErrorBoundary por ruta captura un crash de página y se
               reinicia solo al cambiar de pestaña. */}
@@ -215,6 +232,16 @@ export default function App() {
               {route.name === 'mensajes' && <Mensajes navigate={nav} startWith={route.uid} />}
               {route.name === 'pautas' && <Pautas navigate={nav} />}
               {route.name === 'brods' && <Brods navigate={nav} />}
+              {route.name === 'ramo' && (
+                <RamoPage
+                  id={route.id}
+                  tab={route.tab ?? 'archivos'}
+                  folder={route.folder ?? null}
+                  file={route.file}
+                  navigate={nav}
+                />
+              )}
+              {route.name === 'nuevo-ramo' && <NuevoRamoPage navigate={nav} />}
               {route.name === 'subject' &&
                 (isDesktop ? (
                   <Calculadora navigate={nav} selectId={route.id} />
@@ -224,12 +251,20 @@ export default function App() {
             </motion.div>
           </ErrorBoundary>
         </main>
+        </div>
 
-        {isDesktop && <ChatDock open={chatOpen} onClose={() => setChatDock(false)} />}
+        {/* En el Inicio de PC ya está el chat: el panel y su botón solo van en las demás páginas. */}
+        {isDesktop && (
+          <ChatDock
+            open={chatOpen && route.name !== 'inicio'}
+            onClose={() => setChatDock(false)}
+            context={route.name === 'ramo' ? route.id : undefined}
+          />
+        )}
 
         {/* Botón flotante de Brody (solo PC): el panel "crece" desde aquí.
             Se oculta mientras el panel está abierto para no taparlo. */}
-        {isDesktop && (
+        {isDesktop && route.name !== 'inicio' && (
           <motion.button
             type="button"
             onClick={() => setChatDock(true)}

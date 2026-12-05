@@ -76,7 +76,7 @@ export function AppMenuSheet({
             style={{
               ...(view === 'appearance' ? lightGlass : darkGlass),
             }}
-            className="fixed bottom-32 right-4 z-50 w-80 origin-bottom-right overflow-hidden rounded-3xl p-2 shadow-glass-lg lg:bottom-auto lg:right-6 lg:top-[84px] lg:origin-top-right"
+            className="fixed bottom-32 right-4 z-50 w-80 origin-bottom-right overflow-hidden rounded-3xl p-2 shadow-glass-lg lg:bottom-20 lg:left-3 lg:right-auto lg:origin-bottom-left"
           >
             <AnimatePresence mode="wait" initial={false}>
               {view === 'menu' && (

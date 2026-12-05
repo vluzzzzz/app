@@ -469,3 +469,31 @@ export const UploadIcon = strokeIcon(['M12 16V5', 'm7.5 9.5 4.5-4.5 4.5 4.5', 'M
 export const CloseIcon = strokeIcon(['M6 6l12 12M18 6 6 18'], 2.2)
 export const ReplyIcon = strokeIcon(['M9 14 4 9l5-5', 'M4 9h10a6 6 0 0 1 6 6v4'])
 export const FeedbackIcon = strokeIcon(['M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H9l-5 4z', 'M12 7.5v3.5', 'M12 13.6h.01'])
+export const ArrowUpIcon = strokeIcon(['M12 19V5', 'm5.5 11.5 6.5-6.5 6.5 6.5'], 2.2)
+export const ChatPlusIcon = strokeIcon([
+  'M20 11.5a8 8 0 0 1-11.9 7L4 19.6l1.1-3.9A8 8 0 1 1 20 11.5z',
+  'M12 8.5v6M9 11.5h6',
+])
+export const SidebarIcon = strokeIcon(['M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z', 'M9.5 4v16'])
+export const LayersIcon = strokeIcon(['m12 3.5 8.5 4.5-8.5 4.5L3.5 8z', 'm3.5 12 8.5 4.5 8.5-4.5', 'm3.5 16 8.5 4.5 8.5-4.5'])
+export const FileImportIcon = strokeIcon([
+  'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z',
+  'M14 3v5h5',
+  'M12 11v6m-3-3 3 3 3-3',
+])
+export const PlanIcon = strokeIcon([
+  'M6.4 5h11.2A2.4 2.4 0 0 1 20 7.4v10.2a2.4 2.4 0 0 1-2.4 2.4H6.4A2.4 2.4 0 0 1 4 17.6V7.4A2.4 2.4 0 0 1 6.4 5z',
+  'M8 3v4M16 3v4M4 10h16',
+  'm9 15 2 2 4-4',
+])
+export const FileSearchIcon = strokeIcon([
+  'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4',
+  'M14 3v5h5v2',
+  'M16.5 19a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM18.3 18.8 20.5 21',
+])
+export const FolderOutlineIcon = strokeIcon(['M3.5 7.5A2 2 0 0 1 5.5 5.5h4l2 2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z'], 1.8)
+export const FolderPlusIcon = strokeIcon([
+  'M3.5 7.5A2 2 0 0 1 5.5 5.5h4l2 2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z',
+  'M12 10.5v5M9.5 13h5',
+], 1.8)
+export const PinOutlineIcon = strokeIcon(['M9 4h6l-1 5 3 3v1H7v-1l3-3z', 'M12 13v7'], 1.8)

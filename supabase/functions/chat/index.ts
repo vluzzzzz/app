@@ -238,7 +238,8 @@ Deno.serve(async (req: Request) => {
           body: JSON.stringify({
             system_instruction: { parts: [{ text: sys }] },
             contents,
-            generationConfig: { temperature: 0.4, maxOutputTokens: 2048 },
+            // Un programa de curso largo trae muchas fechas y ponderaciones: margen amplio.
+            generationConfig: { temperature: 0.4, maxOutputTokens: 8192 },
           }),
         },
       )

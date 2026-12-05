@@ -462,7 +462,7 @@ function Tools({ s, rgb }: { s: Subject; rgb: string }) {
 
 /* ======================= Detalle del ramo (centro) ======================= */
 
-function SubjectPanel({ s, wide }: { s: Subject; wide: boolean }) {
+function SubjectPanel({ s, wide, embedded = false }: { s: Subject; wide: boolean; embedded?: boolean }) {
   const addNode = useAppStore((st) => st.addNode)
   const removeSubject = useAppStore((st) => st.removeSubject)
   const [editing, setEditing] = useState(false)
@@ -505,12 +505,19 @@ function SubjectPanel({ s, wide }: { s: Subject; wide: boolean }) {
       <div className="space-y-4">
         {/* ===== Encabezado: promedio, necesitas y notas puestas ===== */}
         <Panel className="p-6">
-          <div className="flex items-center gap-3">
-            <span className="h-3 w-3 shrink-0 rounded-full" style={{ ...RAISED, backgroundColor: `rgb(${rgb})` }} />
-            <h2 className="min-w-0 flex-1 truncate text-[28px] font-bold leading-tight tracking-[-0.025em] text-ink">{s.name}</h2>
-            <Chip tone={need.tone}>{need.chip}</Chip>
-          </div>
-          <div className="mt-6 grid grid-cols-3 divide-x divide-ink/[0.07]">
+          {embedded ? (
+            <p className="flex items-center gap-2 text-[13.5px] font-medium text-ink/55">
+              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: `rgb(${rgb})` }} />
+              {need.chip}
+            </p>
+          ) : (
+            <div className="flex items-center gap-3">
+              <span className="h-3 w-3 shrink-0 rounded-full" style={{ ...RAISED, backgroundColor: `rgb(${rgb})` }} />
+              <h2 className="min-w-0 flex-1 truncate text-[28px] font-bold leading-tight tracking-[-0.025em] text-ink">{s.name}</h2>
+              <Chip tone={need.tone}>{need.chip}</Chip>
+            </div>
+          )}
+          <div className={`${embedded ? 'mt-4' : 'mt-6'} grid grid-cols-3 divide-x divide-ink/[0.07]`}>
             <div className="min-w-0 pr-6">
               <p className="text-[14px] font-medium text-ink/50">Promedio actual</p>
               <p className="mt-2 text-[52px] font-bold leading-none tracking-[-0.035em] tabular-nums text-ink">
@@ -640,6 +647,29 @@ function SubjectPanel({ s, wide }: { s: Subject; wide: boolean }) {
 }
 
 /* ======================= Página ======================= */
+
+/**
+ * La calculadora de UN ramo, para la pestaña "Calculadora" del espacio del
+ * ramo (PC): las evaluaciones al centro y el simulador y las opciones al
+ * costado. El nombre del ramo ya va en el encabezado de la página.
+ */
+export function SubjectCalculator({ subjectId }: { subjectId: string }) {
+  const s = useAppStore((st) => st.subjects.find((x) => x.id === subjectId))
+  const wide = useMinWidth(TOOLS_SIDE_MIN)
+  if (!s) return null
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className={`grid items-start gap-5 ${wide ? 'grid-cols-[minmax(0,1fr)_320px]' : 'grid-cols-1'}`}>
+        <SubjectPanel s={s} wide={wide} embedded />
+        {wide && (
+          <div className="sticky top-6">
+            <Tools s={s} rgb={accentRgb(s.color ?? 'gray')} />
+          </div>
+        )}
+      </div>
+    </MotionConfig>
+  )
+}
 
 /**
  * Calculadora del modo PC (≥1024px): arriba, los ramos en una fila horizontal

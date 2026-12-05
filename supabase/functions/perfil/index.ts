@@ -151,6 +151,7 @@ Deno.serve(async (req: Request) => {
       ramos: body.ramos !== undefined ? body.ramos : existing?.ramos ?? null,
       prefs: body.prefs !== undefined ? body.prefs : existing?.prefs ?? null,
       chat: body.chat !== undefined ? body.chat : existing?.chat ?? null,
+      chats: body.chats !== undefined ? body.chats : existing?.chats ?? null,
       tasks: body.tasks !== undefined ? body.tasks : existing?.tasks ?? null,
       horario: body.horario !== undefined ? body.horario : existing?.horario ?? null,
       eventos: body.eventos !== undefined ? body.eventos : existing?.eventos ?? null,
@@ -159,11 +160,18 @@ Deno.serve(async (req: Request) => {
       actualizado: new Date().toISOString(),
     }
 
-    const r = await rest(`perfiles?on_conflict=uid`, {
-      method: 'POST',
-      headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
-      body: JSON.stringify(row),
-    })
+    const upsert = (data: Record<string, unknown>) =>
+      rest(`perfiles?on_conflict=uid`, {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+        body: JSON.stringify(data),
+      })
+    let r = await upsert(row)
+    // Sin la columna `chats` (falta correr 003_carpetas.sql): se guarda el resto igual.
+    if (!r.ok && (await r.clone().text()).includes('chats')) {
+      const { chats: _omit, ...withoutChats } = row
+      r = await upsert(withoutChats)
+    }
     if (!r.ok) return json({ error: 'db', detail: await r.text() }, 502, origin)
     const saved = await r.json().catch(() => null)
     return json(

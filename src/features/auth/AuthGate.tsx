@@ -34,6 +34,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
             if (result.ramos) st.setSubjects(result.ramos)
             if (result.prefs) st.hydratePrefs(result.prefs)
             if (result.chat) st.setChat(result.chat)
+            if (result.chats) st.setChats(result.chats)
             if (result.horario) st.setClasses(result.horario)
             if (result.eventos) st.setEvents(result.eventos)
             if (result.tasks) st.setTasks(result.tasks)
@@ -52,8 +53,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
                 accent: cur.accent,
                 defaultScale: cur.defaultScale,
                 lite: cur.lite,
+                shortcuts: cur.shortcuts,
               }
             if (!result.chat && cur.chat.length) seed.chat = cur.chat
+            if (!result.chats && cur.chats.length) seed.chats = cur.chats
             if (!result.tasks && cur.tasks.length) seed.tasks = cur.tasks
             if (!result.horario && cur.classes.length) seed.horario = cur.classes
             if (!result.eventos && cur.events.length) seed.eventos = cur.events

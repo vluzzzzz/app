@@ -75,12 +75,15 @@ const db = {
 let seq = 100
 
 // Carpetas de ramos: con social.seed='1' arrancan con un par de archivos en el ramo 's3'.
-const ramoFiles: { id: number; subject_id: string; name: string; mime: string; size: number; created_at: string }[] = seeded
+type MockFile = { id: number; subject_id: string; folder_id: string | null; name: string; mime: string; size: number; created_at: string }
+const ramoFiles: MockFile[] = seeded
   ? [
-      { id: 1, subject_id: 's3', name: 'Guía 4 - Integrales.pdf', mime: 'application/pdf', size: 1_840_000, created_at: ago(60 * 26) },
-      { id: 2, subject_id: 's3', name: 'Pizarra clase 12.jpg', mime: 'image/jpeg', size: 2_300_000, created_at: ago(60 * 50) },
-      { id: 3, subject_id: 's3', name: 'Resumen certamen 1.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 420_000, created_at: ago(60 * 24 * 6) },
-      { id: 4, subject_id: 's2', name: 'Apuntes grafos.pdf', mime: 'application/pdf', size: 3_100_000, created_at: ago(60 * 24 * 3) },
+      { id: 1, subject_id: 's3', folder_id: 's3-f1', name: 'Guía 4 - Integrales.pdf', mime: 'application/pdf', size: 1_840_000, created_at: ago(60 * 26) },
+      { id: 2, subject_id: 's3', folder_id: 's3-f1', name: 'Pizarra clase 12.jpg', mime: 'image/jpeg', size: 2_300_000, created_at: ago(60 * 50) },
+      { id: 3, subject_id: 's3', folder_id: 's3-f2', name: 'Resumen certamen 1.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 420_000, created_at: ago(60 * 24 * 6) },
+      { id: 5, subject_id: 's3', folder_id: null, name: 'Programa de la asignatura.pdf', mime: 'application/pdf', size: 240_000, created_at: ago(60 * 24 * 9) },
+      { id: 6, subject_id: 's3', folder_id: null, name: 'Calendario de evaluaciones.xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', size: 38_000, created_at: ago(60 * 24 * 8) },
+      { id: 4, subject_id: 's2', folder_id: null, name: 'Apuntes grafos.pdf', mime: 'application/pdf', size: 3_100_000, created_at: ago(60 * 24 * 3) },
     ]
   : []
 const pendingSizes = new Map<string, { size: number; mime: string }>()
@@ -274,12 +277,25 @@ export async function mockCall(action: string, d: Record<string, unknown>): Prom
       return { url: 'mock://upload', path: `ramos/${seq}` }
     case 'fileCreate': {
       const meta = pendingSizes.get(String(d.path)) ?? { size: 1, mime: 'application/pdf' }
-      const f = { id: ++seq, subject_id: String(d.subject), name: String(d.name), mime: meta.mime, size: meta.size, created_at: new Date().toISOString() }
+      const f: MockFile = { id: ++seq, subject_id: String(d.subject), folder_id: (d.folder as string) || null, name: String(d.name), mime: meta.mime, size: meta.size, created_at: new Date().toISOString() }
       ramoFiles.unshift(f)
       return f
     }
     case 'fileOpen':
       return { url: 'about:blank' }
+    case 'fileMove': {
+      const f = ramoFiles.find((x) => x.id === d.id)!
+      f.folder_id = (d.folder as string) || null
+      return f
+    }
+    case 'fileRename': {
+      const f = ramoFiles.find((x) => x.id === d.id)!
+      f.name = String(d.name)
+      return f
+    }
+    case 'folderMoveFiles':
+      for (const f of ramoFiles) if (f.subject_id === d.subject && f.folder_id === d.from) f.folder_id = (d.to as string) || null
+      return { ok: true }
     case 'fileDelete': {
       const i = ramoFiles.findIndex((f) => f.id === d.id)
       if (i >= 0) ramoFiles.splice(i, 1)

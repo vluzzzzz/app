@@ -12,8 +12,17 @@ import { ChatView } from './ChatView'
  * así el estado del chat (borrador a medias, grabación) sobrevive al cerrar/abrir.
  * El contenido interno tiene ancho fijo para que el texto no se re-acomode.
  */
-export function ChatDock({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const clearChat = useAppStore((s) => s.clearChat)
+export function ChatDock({
+  open,
+  onClose,
+  context,
+}: {
+  open: boolean
+  onClose: () => void
+  /** Ramo de la página abierta: Brody responde con ese contexto. */
+  context?: string | null
+}) {
+  const newChat = useAppStore((s) => s.newChat)
   const accent = useAppStore((s) => s.accent)
   const theme = useAppStore((s) => s.theme)
 
@@ -38,10 +47,10 @@ export function ChatDock({ open, onClose }: { open: boolean; onClose: () => void
         />
         <h2 className="flex-1 text-[16px] font-bold text-ink">Brody</h2>
         <button
-          onClick={clearChat}
+          onClick={() => newChat(context ?? null)}
           className="rounded-xl px-2.5 py-1.5 text-sm font-medium text-ink/50 hover:bg-ink/5"
         >
-          Limpiar
+          Nuevo chat
         </button>
         <button
           onClick={onClose}
@@ -51,7 +60,7 @@ export function ChatDock({ open, onClose }: { open: boolean; onClose: () => void
           <ChevronDown className="h-5 w-5" />
         </button>
       </header>
-      <ChatView compact />
+      <ChatView compact context={context} />
     </motion.aside>
   )
 }

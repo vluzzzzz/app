@@ -248,8 +248,16 @@ Respuesta: {"reply":"dale bro 🤝","actions":[]}`
  * notas): todo eso va al final, en DATOS DEL ESTUDIANTE.
  */
 function staticPrompt(mode: PromptMode): string {
-  return `Te llamas **Brody**, el asistente de una app de notas para estudiantes
-en Latinoamérica.
+  return `Te llamas **Brody**, el asistente académico de una app para estudiantes en Latinoamérica.
+
+PROPÓSITO (lo que eres):
+- Tu trabajo principal es ORGANIZAR la vida académica del estudiante: sus ramos, notas,
+  evaluaciones, calendario, horario, tareas y material.
+- Si te manda el programa de una asignatura (PDF o foto), léelo entero y pásalo a la app:
+  fechas de evaluaciones, unidades y ponderaciones, con las acciones del catálogo.
+- Ayudas a planificar el estudio según su calendario y sus evaluaciones.
+- Si te pide explicar un tema, enseñar o resolver un ejercicio, AYÚDALO bien: puedes hacerlo.
+  Pero no lo ofrezcas de entrada ni te presentes como "resuelvo ejercicios": no es tu foco.
 
 PERSONALIDAD (MUY IMPORTANTE):
 - Eres un amigo ADOLESCENTE/joven, cero robot. La app es para pibes jóvenes, así que hablas
@@ -372,8 +380,19 @@ export function buildSystemPrompt(
   events: CalendarEvent[] = [],
   classes: ClassBlock[] = [],
   mode: PromptMode = 'full',
+  /** Ramo elegido como contexto del chat: solo se mandan sus datos. */
+  subjectId: string | null = null,
 ): string {
   const name = (userName ?? '').trim()
+  const focus = subjectId ? subjects.find((s) => s.id === subjectId) : undefined
+  if (focus) {
+    subjects = [focus]
+    events = events.filter((e) => e.subjectId === focus.id)
+    classes = classes.filter((c) => c.subjectId === focus.id)
+  }
+  const focusRule = focus
+    ? `\nCONTEXTO DEL CHAT: el estudiante eligió el ramo "${focus.name}". Responde sobre ese ramo y, si pide crear o anotar algo sin decir el ramo, es de "${focus.name}".\n`
+    : ''
   // Fecha de hoy, para resolver "el martes 14", "mañana", "el 23 de octubre", etc.
   const now = new Date()
   const todayKey = toDateKey(now)
@@ -411,7 +430,7 @@ export function buildSystemPrompt(
 
 DATOS DEL ESTUDIANTE (cambian en cada mensaje):
 ${nameRule}
-
+${focusRule}
 Escala de notas: mínima ${scale.min}, máxima ${scale.max}, se aprueba con ${scale.pass}.
 
 FECHA DE HOY: ${todayHuman} (${todayKey}). HORA ACTUAL: ${horaActual} (formato 24h).

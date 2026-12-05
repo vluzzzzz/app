@@ -1,7 +1,7 @@
 import { auth } from './firebase'
 import type { ProfileFields } from '../store/useAppStore'
-import type { CalendarEvent, ClassBlock, GradeScale, Subject, Task, Theme } from './types'
-import type { ChatMessage } from '../ai/types'
+import type { CalendarEvent, ClassBlock, GradeScale, Shortcut, Subject, Task, Theme } from './types'
+import type { ChatMessage, ChatThread } from '../ai/types'
 
 // El endpoint de perfil vive junto al de la IA (misma base de Edge Functions),
 // solo cambia el último segmento: .../functions/v1/chat → .../functions/v1/perfil
@@ -20,12 +20,13 @@ export type ProfilePayload = {
   banner?: string
 }
 
-/** Preferencias del usuario que se sincronizan (tema, acento, escala, lite). */
+/** Preferencias del usuario que se sincronizan (tema, acento, escala, lite, accesos directos). */
 export type PrefsPayload = {
   theme?: Theme
   accent?: string
   defaultScale?: GradeScale
   lite?: boolean
+  shortcuts?: Shortcut[]
 }
 
 export async function authHeaders(): Promise<Record<string, string>> {
@@ -65,6 +66,7 @@ export async function fetchProfile(): Promise<{
   ramos: Subject[] | null
   prefs: PrefsPayload | null
   chat: ChatMessage[] | null
+  chats: ChatThread[] | null
   tasks: Task[] | null
   horario: ClassBlock[] | null
   eventos: CalendarEvent[] | null
@@ -81,6 +83,7 @@ export async function fetchProfile(): Promise<{
       ramos: Array.isArray(row.ramos) ? (row.ramos as Subject[]) : null,
       prefs: row.prefs && typeof row.prefs === 'object' ? (row.prefs as PrefsPayload) : null,
       chat: Array.isArray(row.chat) ? (row.chat as ChatMessage[]) : null,
+      chats: Array.isArray(row.chats) ? (row.chats as ChatThread[]) : null,
       tasks: Array.isArray(row.tasks) ? (row.tasks as Task[]) : null,
       horario: Array.isArray(row.horario) ? (row.horario as ClassBlock[]) : null,
       eventos: Array.isArray(row.eventos) ? (row.eventos as CalendarEvent[]) : null,
@@ -99,6 +102,7 @@ export async function pushSync(payload: {
   ramos?: Subject[]
   prefs?: PrefsPayload
   chat?: ChatMessage[]
+  chats?: ChatThread[]
   tasks?: Task[]
   horario?: ClassBlock[]
   eventos?: CalendarEvent[]

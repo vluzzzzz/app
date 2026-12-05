@@ -39,7 +39,7 @@ const RAMO_MIMES = [
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   'text/plain',
 ]
-const FILE_COLS = 'id, subject_id, name, mime, size, created_at'
+const FILE_COLS = 'id, subject_id, folder_id, name, mime, size, created_at'
 
 const ALLOWED_ORIGINS = ['https://brrody.app', 'https://www.brrody.app', 'http://localhost:5173']
 
@@ -148,6 +148,14 @@ async function signedUpload(path: string) {
 const subjectId = (v: unknown): string => {
   const s = String(v ?? '')
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(s)) throw new Fail('DATO_INVALIDO')
+  return s
+}
+
+/** Id local de una carpeta del ramo, o null = raíz. */
+const folderId = (v: unknown): string | null => {
+  if (v == null || v === '') return null
+  const s = String(v)
+  if (!/^[A-Za-z0-9_-]{1,60}$/.test(s)) throw new Fail('DATO_INVALIDO')
   return s
 }
 
@@ -576,8 +584,13 @@ const actions: Record<string, Handler> = {
       throw new Fail(size && RAMO_MIMES.includes(mime) ? 'SIN_ESPACIO' : 'TIPO_ARCHIVO_RAMO')
     }
     const name = text(b.name, 160, 1)
+    const folder_id = folderId(b.folder)
     return check(
-      await sb.from('ramo_archivos').insert({ uid, subject_id: subject, name, mime, size, path }).select(FILE_COLS).single(),
+      await sb
+        .from('ramo_archivos')
+        .insert({ uid, subject_id: subject, folder_id, name, mime, size, path })
+        .select(FILE_COLS)
+        .single(),
     )
   },
 
@@ -588,6 +601,33 @@ const actions: Record<string, Handler> = {
       .createSignedUrl(row.path, 300, b.download ? { download: row.name } : undefined)
     if (r.error || !r.data) throw new Fail('ERROR_ARCHIVO', 500)
     return { url: r.data.signedUrl }
+  },
+
+  async fileMove(uid, b) {
+    const row = await ownFile(uid, b.id)
+    return check(
+      await sb.from('ramo_archivos').update({ folder_id: folderId(b.folder) }).eq('id', row.id).select(FILE_COLS).single(),
+    )
+  },
+
+  async fileRename(uid, b) {
+    const row = await ownFile(uid, b.id)
+    return check(
+      await sb.from('ramo_archivos').update({ name: text(b.name, 160, 1) }).eq('id', row.id).select(FILE_COLS).single(),
+    )
+  },
+
+  // Al borrar una carpeta, sus archivos pasan a la carpeta de arriba.
+  async folderMoveFiles(uid, b) {
+    check(
+      await sb
+        .from('ramo_archivos')
+        .update({ folder_id: folderId(b.to) })
+        .eq('uid', uid)
+        .eq('subject_id', subjectId(b.subject))
+        .eq('folder_id', folderId(b.from) ?? ''),
+    )
+    return { ok: true }
   },
 
   async fileDelete(uid, b) {

@@ -41,6 +41,26 @@ export type Subject = {
   conditions?: ApprovalCondition[]
   /** Prueba optativa OPCIONAL (modalidad especial de cálculo). undefined = no tiene. */
   optativa?: Optativa
+  /** Carpetas de archivos del ramo (árbol plano por parentId). */
+  folders?: RamoFolder[]
+}
+
+/** Carpeta dentro de la pestaña Archivos de un ramo. */
+export type RamoFolder = {
+  id: string
+  name: string
+  /** null = está en la raíz del ramo. */
+  parentId: string | null
+}
+
+/** Elemento fijado en "Accesos directos" de la barra lateral. */
+export type Shortcut = {
+  id: string
+  kind: 'ramo' | 'calc' | 'folder' | 'file'
+  subjectId: string
+  folderId?: string
+  fileId?: number
+  label: string
 }
 
 /**

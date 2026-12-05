@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useAppStore } from '../../store/useAppStore'
 import { accentGhost } from '../../lib/accents'
@@ -8,7 +8,7 @@ import { buildSystemPrompt } from '../../ai/prompt'
 import { aiConfigured, askAi, pickTier, transcribeAudio, warmUpAi } from '../../ai/client'
 import { applyActions } from '../../ai/apply'
 import { tidyPartial } from '../../ai/stream'
-import { CheckIcon, MicIcon, PaperclipIcon } from '../../components/ui/Icons'
+import { ArrowUpIcon, CheckIcon, CloseIcon, FileTextIcon, MicIcon, PaperclipIcon, PlusIcon } from '../../components/ui/Icons'
 import { useKeyboardInset } from '../../lib/useKeyboardInset'
 import { RichText } from './RichText'
 
@@ -20,6 +20,9 @@ const SUGERENCIAS = [
 ]
 
 type Adjunto = { mime: string; data: string; name: string; kind: 'imagen' | 'pdf' }
+
+/** Mensaje que otra pantalla pide enviar (accesos del Inicio). `id` cambia en cada pedido. */
+export type PendingSend = { id: number; text: string; file?: File; draft?: boolean }
 
 // Miniaturas de las imágenes enviadas, SOLO en memoria (id de mensaje → dataURL).
 // A propósito NO van al chat sincronizado: guardar fotos en Supabase engordaría la
@@ -53,7 +56,7 @@ async function compressImage(f: File): Promise<Adjunto> {
   }
 }
 
-async function fileToAdjunto(f: File): Promise<Adjunto> {
+export async function fileToAdjunto(f: File): Promise<Adjunto> {
   if (f.type.startsWith('image/')) return compressImage(f)
   const dataUrl = await new Promise<string>((ok, err) => {
     const r = new FileReader()
@@ -85,11 +88,32 @@ function splitSystem(prompt: string, maxLen = 30000): string[] {
 
 /**
  * El chat de Brody completo (mensajes + composer + mic + adjuntos + visor),
- * SIN header: lo envuelven la página del celu (ChatPage) y el panel lateral
- * de PC (ChatDock). `compact` achica apenas los paddings para el panel.
+ * SIN header: lo envuelven la página del celu (ChatPage), el panel lateral
+ * de PC (ChatDock) y el Inicio de PC (ChatHome, `variant="home"`).
+ * `compact` achica apenas los paddings para el panel.
  */
-export function ChatView({ compact = false }: { compact?: boolean }) {
+export function ChatView({
+  compact = false,
+  variant = 'panel',
+  context,
+  empty,
+  composerTools,
+  pending,
+}: {
+  compact?: boolean
+  variant?: 'panel' | 'home'
+  /** Ramo de contexto; si no viene, se usa el de la conversación abierta. */
+  context?: string | null
+  /** Pantalla sin mensajes propia (Inicio de PC). */
+  empty?: ReactNode
+  /** Controles extra en la barra del composer (selector de contexto). */
+  composerTools?: ReactNode
+  pending?: PendingSend | null
+}) {
+  const home = variant === 'home'
   const chat = useAppStore((s) => s.chat)
+  const chatContext = useAppStore((s) => s.chatContext)
+  const ctx = context !== undefined ? context : chatContext
   const pushChat = useAppStore((s) => s.pushChat)
   const accent = useAppStore((s) => s.accent)
   const theme = useAppStore((s) => s.theme)
@@ -108,10 +132,13 @@ export function ChatView({ compact = false }: { compact?: boolean }) {
   const rootRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
   const recRef = useRef<MediaRecorder | null>(null)
   const cancelRef = useRef(false)
 
-  const px = compact ? 'px-3' : 'px-4'
+  const px = home ? 'px-6' : compact ? 'px-3' : 'px-4'
+  // En el Inicio de PC la conversación va centrada en una columna legible.
+  const column = home ? 'mx-auto w-full max-w-[760px]' : ''
 
   // Contador de la grabación (0:01, 0:02…) mientras está el mic abierto.
   useEffect(() => {
@@ -178,8 +205,40 @@ export function ChatView({ compact = false }: { compact?: boolean }) {
     return () => window.removeEventListener('paste', onPaste)
   }, [])
 
-  async function send(textArg?: string) {
-    const file = adjunto
+  // Mensaje pedido desde afuera (accesos del Inicio): se envía una vez por id.
+  const pendingDone = useRef<number | null>(null)
+  useEffect(() => {
+    if (!pending || pendingDone.current === pending.id) return
+    pendingDone.current = pending.id
+    void (async () => {
+      let file: Adjunto | undefined
+      if (pending.file) {
+        try {
+          file = await fileToAdjunto(pending.file)
+        } catch {
+          return
+        }
+      }
+      // Borrador: queda escrito en el composer para que el usuario lo termine.
+      if (pending.draft) {
+        setInput(pending.text)
+        if (file) setAdjunto(file)
+        requestAnimationFrame(() => {
+          const el = inputRef.current
+          if (!el) return
+          el.focus()
+          el.setSelectionRange(el.value.length, el.value.length)
+        })
+        return
+      }
+      void send(pending.text, file)
+    })()
+    // send cambia en cada render; el pedido se identifica por su id.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pending])
+
+  async function send(textArg?: string, fileArg?: Adjunto) {
+    const file = fileArg ?? adjunto
     const typed = (textArg ?? input).trim()
     // Con adjunto sin texto: los PDF muestran su nombre; las imágenes van con
     // miniatura local (ver localImgs), sin el nombre feo del archivo.
@@ -220,6 +279,7 @@ export function ChatView({ compact = false }: { compact?: boolean }) {
         events,
         classes,
         tier === 'fast' ? 'lite' : 'full',
+        ctx,
       )
       const messages = [
         ...splitSystem(systemPrompt).map((content) => ({ role: 'system' as const, content })),
@@ -322,8 +382,10 @@ export function ChatView({ compact = false }: { compact?: boolean }) {
   return (
     <div ref={rootRef} className="flex min-h-0 flex-1 flex-col">
       {/* Mensajes */}
-      <div ref={scrollRef} className={`flex-1 space-y-3 overflow-y-auto py-4 ${px}`}>
-        {chat.length === 0 && (
+      <div ref={scrollRef} className={`flex-1 overflow-y-auto py-4 ${px}`}>
+       <div className={`space-y-3 ${column} ${home && chat.length === 0 && !loading ? 'flex h-full flex-col' : ''}`}>
+        {chat.length === 0 && !loading && empty}
+        {chat.length === 0 && !empty && (
           <div className="mt-6 text-center">
             <img
               src={accentGhost(accent, theme === 'dark')}
@@ -440,14 +502,38 @@ export function ChatView({ compact = false }: { compact?: boolean }) {
               </div>
             </div>
           ))}
+       </div>
       </div>
 
       {/* Composer */}
       <div
         className={`pt-2 transition-[padding] duration-200 ${px}`}
-        style={{ paddingBottom: `max(1rem, ${kb + 16}px)` }}
+        style={{ paddingBottom: home ? 24 : `max(1rem, ${kb + 16}px)` }}
       >
-        {adjunto && !grabando && (
+       <div className={column}>
+        {adjunto && !grabando && home && (
+          <div className="mb-2 flex items-center gap-2.5 rounded-xl border border-ink/[0.08] bg-[rgb(var(--card))] px-3 py-2 text-[14px] text-ink/80">
+            {adjunto.kind === 'imagen' ? (
+              <img
+                src={`data:${adjunto.mime};base64,${adjunto.data}`}
+                alt={adjunto.name}
+                onClick={() => setVerImg(`data:${adjunto.mime};base64,${adjunto.data}`)}
+                className="h-10 w-10 shrink-0 cursor-zoom-in rounded-lg object-cover"
+              />
+            ) : (
+              <FileTextIcon className="h-5 w-5 shrink-0 text-ink/50" />
+            )}
+            <span className="min-w-0 flex-1 truncate">{adjunto.name}</span>
+            <button
+              onClick={() => setAdjunto(null)}
+              aria-label="Quitar adjunto"
+              className="flex h-7 w-7 items-center justify-center rounded-lg text-ink/45 hover:bg-ink/[0.05] hover:text-ink"
+            >
+              <CloseIcon className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+        {adjunto && !grabando && !home && (
           <div className="glass glass-highlight mb-2 flex items-center gap-2.5 rounded-2xl px-3 py-2 text-sm text-ink/80">
             {adjunto.kind === 'imagen' ? (
               <img
@@ -465,6 +551,24 @@ export function ChatView({ compact = false }: { compact?: boolean }) {
             </button>
           </div>
         )}
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*,application/pdf"
+            className="hidden"
+            onChange={async (e) => {
+              const f = e.target.files?.[0]
+              e.target.value = ''
+              if (!f) return
+              // PDFs gigantes no: el proxy los rechaza igual (tope ~10MB).
+              if (f.type === 'application/pdf' && f.size > 10_000_000) return
+              try {
+                setAdjunto(await fileToAdjunto(f))
+              } catch {
+                /* archivo ilegible */
+              }
+            }}
+          />
         {grabando ? (
           /* Modo grabación (estilo WhatsApp): contador + cancelar + enviar */
           <div className="glass glass-highlight flex items-center gap-3 rounded-3xl p-2 pl-4">
@@ -490,26 +594,54 @@ export function ChatView({ compact = false }: { compact?: boolean }) {
               </svg>
             </motion.button>
           </div>
+        ) : home ? (
+          <div className="rounded-2xl border border-ink/[0.1] bg-[rgb(var(--card))] p-2.5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] transition-colors focus-within:border-ink/25">
+            <textarea
+              ref={inputRef}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault()
+                  send()
+                }
+              }}
+              rows={2}
+              placeholder="Pregúntale a Brody..."
+              className="max-h-40 min-h-[3rem] w-full resize-none bg-transparent px-2 py-1.5 text-[15px] text-ink outline-none placeholder:text-ink/40"
+            />
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => fileRef.current?.click()}
+                aria-label="Adjuntar imagen o PDF"
+                title="Adjuntar imagen o PDF"
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-ink/[0.1] text-ink/60 transition-colors hover:bg-ink/[0.04] hover:text-ink"
+              >
+                <PlusIcon className="h-[18px] w-[18px]" />
+              </button>
+              {composerTools && <span className="mx-1 h-5 w-px bg-ink/[0.1]" />}
+              {composerTools}
+              <span className="flex-1" />
+              <button
+                onClick={startMic}
+                aria-label="Grabar nota de voz"
+                title="Grabar nota de voz"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-ink/55 transition-colors hover:bg-ink/[0.05] hover:text-ink"
+              >
+                <MicIcon className="h-[18px] w-[18px]" />
+              </button>
+              <button
+                onClick={() => send()}
+                disabled={(!input.trim() && !adjunto) || loading}
+                aria-label="Enviar"
+                className="flex h-9 w-9 items-center justify-center rounded-lg bg-ink text-surface transition-opacity disabled:opacity-30"
+              >
+                <ArrowUpIcon className="h-[18px] w-[18px]" />
+              </button>
+            </div>
+          </div>
         ) : (
         <div className="glass glass-highlight flex items-end gap-1 rounded-3xl p-2">
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*,application/pdf"
-            className="hidden"
-            onChange={async (e) => {
-              const f = e.target.files?.[0]
-              e.target.value = ''
-              if (!f) return
-              // PDFs gigantes no: el proxy los rechaza igual (tope ~10MB).
-              if (f.type === 'application/pdf' && f.size > 10_000_000) return
-              try {
-                setAdjunto(await fileToAdjunto(f))
-              } catch {
-                /* archivo ilegible */
-              }
-            }}
-          />
           <motion.button
             whileTap={{ scale: 0.9 }}
             onClick={() => fileRef.current?.click()}
@@ -551,6 +683,7 @@ export function ChatView({ compact = false }: { compact?: boolean }) {
           </motion.button>
         </div>
         )}
+       </div>
       </div>
 
       {/* Visor de imagen a pantalla completa (local, no gasta nada) */}

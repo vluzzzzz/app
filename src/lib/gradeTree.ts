@@ -1,5 +1,5 @@
 import { makeId } from './format'
-import { DEFAULT_SCALE, type GradeNode, type Subject } from './types'
+import { DEFAULT_SCALE, type GradeNode, type RamoFolder, type Subject } from './types'
 
 /** ¿El nodo es una carpeta (tiene children)? Si no, es una nota (hoja). */
 export const isFolder = (n: GradeNode): boolean => n.children !== undefined
@@ -121,6 +121,23 @@ export function normalizeColor(raw: unknown): string {
 }
 
 /** Convierte cualquier Subject (nuevo o viejo shape) al modelo de árbol. */
+const DEFAULT_FOLDERS = ['Apuntes', 'Evaluaciones', 'Material de clase', 'Trabajos']
+
+/**
+ * Carpetas con las que parte cada ramo. Los ids dependen del ramo para que dos
+ * equipos que las crean por su cuenta lleguen a los mismos.
+ */
+export function defaultFolders(subjectId: string): RamoFolder[] {
+  return DEFAULT_FOLDERS.map((name, i) => ({ id: `${subjectId}-f${i + 1}`, name, parentId: null }))
+}
+
+function normalizeFolders(raw: unknown, subjectId: string): RamoFolder[] {
+  if (!Array.isArray(raw)) return defaultFolders(subjectId)
+  return raw
+    .filter((f) => f && typeof f.id === 'string' && typeof f.name === 'string')
+    .map((f) => ({ id: f.id, name: f.name, parentId: typeof f.parentId === 'string' ? f.parentId : null }))
+}
+
 export function normalizeSubject(raw: unknown): Subject {
   const r = (raw ?? {}) as Record<string, any>
   const scale = r.scale ?? DEFAULT_SCALE
@@ -130,7 +147,8 @@ export function normalizeSubject(raw: unknown): Subject {
     r.optativa && typeof r.optativa === 'object'
       ? { actualPct: Number(r.optativa.actualPct) || 60, grade: r.optativa.grade ?? null }
       : undefined
-  const base = { id: r.id ?? makeId(), name: r.name || 'Ramo', color, scale, conditions, optativa }
+  const id: string = r.id ?? makeId()
+  const base = { id, name: r.name || 'Ramo', color, scale, conditions, optativa, folders: normalizeFolders(r.folders, id) }
 
   // Ya es el modelo nuevo.
   if (Array.isArray(r.nodes)) return { ...base, nodes: r.nodes as GradeNode[] }
