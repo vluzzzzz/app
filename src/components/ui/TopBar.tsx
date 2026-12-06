@@ -145,7 +145,9 @@ function crumbsOf(route: Route, ctx: { subjects: ReturnType<typeof useAppStore.g
   const home: Crumb = { label: 'Inicio', go: { name: 'inicio' }, icon: <HomeIcon /> }
   switch (route.name) {
     case 'inicio':
-      return [home, { label: ctx.chatTitle ?? 'Nuevo chat' }]
+      return [home, { label: 'Brody' }]
+    case 'chat':
+      return [home, { label: ctx.chatTitle ?? 'Brody' }]
     case 'calendario':
       return [home, { label: 'Calendario' }]
     case 'horario':
@@ -190,6 +192,7 @@ const whenLabel = (inDays: number, d: Date) =>
 export function TopBar({ route, navigate }: { route: Route; navigate: (r: Route) => void }) {
   const subjects = useAppStore((s) => s.subjects)
   const chat = useAppStore((s) => s.chat)
+  const currentChatTitle = useAppStore((s) => s.currentChatTitle)
   const tasks = useAppStore((s) => s.tasks)
   const events = useAppStore((s) => s.events)
   const unread = useSocial((s) => s.unread)
@@ -281,7 +284,7 @@ export function TopBar({ route, navigate }: { route: Route; navigate: (r: Route)
   }
   const alertCount = (unread > 0 ? 1 : 0) + (overdue.length ? 1 : 0) + (dueToday.length ? 1 : 0) + soon.length
 
-  const chatTitle = chat.length ? (chat.find((m) => m.role === 'user')?.text.slice(0, 48) ?? null) : null
+  const chatTitle = currentChatTitle || (chat.length ? (chat.find((m) => m.role === 'user')?.text.slice(0, 48) ?? null) : null)
   const crumbs = crumbsOf(route, { subjects, chatTitle })
 
   return (

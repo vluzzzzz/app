@@ -21,7 +21,7 @@ export function Inicio({ navigate }: { navigate: (r: Route) => void }) {
   const isDesktop = useIsDesktop()
   // Componentes separados (no un early-return con hooks después): así el árbol
   // de hooks de cada versión es independiente y cruzar el breakpoint no crashea.
-  return isDesktop ? <ChatHome /> : <InicioMobile navigate={navigate} />
+  return isDesktop ? <ChatHome navigate={navigate} /> : <InicioMobile navigate={navigate} />
 }
 
 function InicioMobile({ navigate }: { navigate: (r: Route) => void }) {

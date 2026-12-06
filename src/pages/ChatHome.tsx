@@ -1,9 +1,24 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
+import type { Route } from '../App'
+import type { ChatThread } from '../ai/types'
 import { useAppStore } from '../store/useAppStore'
 import { ChatView, type PendingSend } from '../features/chat/ChatView'
 import { FolderGlyph, folderRgb } from '../features/subjects/FolderArt'
-import { CheckIcon, ChevronDown, FileImportIcon, FileSearchIcon, FolderOutlineIcon, LayersIcon, PlanIcon } from '../components/ui/Icons'
+import { Reveal, revealRow } from '../components/ui/Reveal'
+import {
+  ChatBubbleIcon,
+  CheckIcon,
+  ChevronDown,
+  ChevronLeft,
+  FileImportIcon,
+  FileSearchIcon,
+  FolderOutlineIcon,
+  LayersIcon,
+  PencilIcon,
+  PlanIcon,
+  TrashIcon,
+} from '../components/ui/Icons'
 
 type Quick = {
   icon: ReactNode
@@ -58,6 +73,22 @@ const QUICK: Quick[] = [
     run: { kind: 'file', draft: true, prompt: () => 'Sobre este archivo: ' },
   },
 ]
+
+/** Título visible de una conversación abierta (nombre propio o primer mensaje). */
+function titleOf(messages: { role: string; text: string }[], custom: string) {
+  if (custom) return custom
+  const first = messages.find((m) => m.role === 'user')?.text.trim().replace(/\s+/g, ' ') ?? ''
+  return first ? (first.length > 56 ? `${first.slice(0, 55)}…` : first) : 'Conversación'
+}
+
+function timeAgo(ts: number) {
+  const diff = Date.now() - ts
+  if (diff < 60_000) return 'ahora'
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} min`
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} h`
+  if (diff < 7 * 86_400_000) return `${Math.floor(diff / 86_400_000)} d`
+  return new Date(ts).toLocaleDateString('es-CL', { day: 'numeric', month: 'short' })
+}
 
 /** Elige con qué contexto responde Brody: General o un ramo. */
 function ContextPicker() {
@@ -149,18 +180,194 @@ function Option({ selected, onClick, icon, label, sub }: { selected: boolean; on
   )
 }
 
+/** Una conversación en la lista: se abre, se renombra en el lugar o se borra. */
+function ChatRow({
+  thread,
+  onOpen,
+  onRename,
+  onDelete,
+}: {
+  thread: ChatThread
+  onOpen: (id: string) => void
+  onRename: (id: string, title: string) => void
+  onDelete: (id: string) => void
+}) {
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(thread.title)
+  const last = thread.messages[thread.messages.length - 1]
+  const preview = last?.text.trim().replace(/\s+/g, ' ') || 'Sin mensajes'
+
+  const commit = () => {
+    onRename(thread.id, draft)
+    setEditing(false)
+  }
+
+  return (
+    <div className="group flex items-center gap-3 border-b border-ink/[0.06] py-2.5 last:border-b-0">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink/[0.045] text-ink/45">
+        <ChatBubbleIcon className="h-4 w-4" />
+      </span>
+
+      {editing ? (
+        <form
+          className="min-w-0 flex-1"
+          onSubmit={(e) => {
+            e.preventDefault()
+            commit()
+          }}
+        >
+          <input
+            autoFocus
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                setDraft(thread.title)
+                setEditing(false)
+              }
+            }}
+            aria-label="Nombre del chat"
+            className="w-full rounded-md border border-ink/20 bg-transparent px-2 py-1 text-[14px] font-medium text-ink outline-none focus:border-ink/40"
+          />
+        </form>
+      ) : (
+        <button type="button" onClick={() => onOpen(thread.id)} className="min-w-0 flex-1 text-left">
+          <span className="block truncate text-[14px] font-medium text-ink">{thread.title}</span>
+          <span className="mt-0.5 block truncate text-[12.5px] text-ink/45">{preview}</span>
+        </button>
+      )}
+
+      <span className="hidden shrink-0 text-[11.5px] tabular-nums text-ink/35 sm:block">
+        {timeAgo(thread.updatedAt)}
+      </span>
+
+      <div className="flex shrink-0 items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+        <button
+          type="button"
+          onClick={() => {
+            setDraft(thread.title)
+            setEditing(true)
+          }}
+          aria-label="Cambiar nombre del chat"
+          title="Cambiar nombre"
+          className="flex h-7 w-7 items-center justify-center rounded-md text-ink/40 transition-colors hover:bg-ink/[0.06] hover:text-ink"
+        >
+          <PencilIcon className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => onDelete(thread.id)}
+          aria-label="Eliminar chat"
+          title="Eliminar chat"
+          className="flex h-7 w-7 items-center justify-center rounded-md text-ink/40 transition-colors hover:bg-rose-500/10 hover:text-rose-500"
+        >
+          <TrashIcon className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** Chats recientes: 4 a la vista y el resto se despliega con la misma animación del Calendario. */
+function RecentChats({
+  chats,
+  onOpen,
+  onRename,
+  onDelete,
+}: {
+  chats: ChatThread[]
+  onOpen: (id: string) => void
+  onRename: (id: string, title: string) => void
+  onDelete: (id: string) => void
+}) {
+  const [showAll, setShowAll] = useState(false)
+  const first = chats.slice(0, 4)
+  const rest = chats.slice(4)
+
+  return (
+    <section className="mt-10 w-full">
+      <div className="flex items-baseline justify-between gap-3 border-b border-ink/[0.09] pb-2">
+        <h2 className="text-[13px] font-semibold text-ink/55">Chats recientes</h2>
+        {chats.length > 0 && <span className="text-[12px] tabular-nums text-ink/35">{chats.length}</span>}
+      </div>
+
+      {chats.length === 0 ? (
+        <p className="py-4 text-[13px] leading-relaxed text-ink/45">
+          Cuando hables con Brody, tus conversaciones van a quedar acá.
+        </p>
+      ) : (
+        <>
+          <div>
+            {first.map((c) => (
+              <ChatRow key={c.id} thread={c} onOpen={onOpen} onRename={onRename} onDelete={onDelete} />
+            ))}
+          </div>
+
+          <Reveal open={showAll}>
+            {rest.map((c) => (
+              <motion.div key={c.id} variants={revealRow}>
+                <ChatRow thread={c} onOpen={onOpen} onRename={onRename} onDelete={onDelete} />
+              </motion.div>
+            ))}
+          </Reveal>
+
+          {rest.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowAll((v) => !v)}
+              className="mt-1 flex items-center gap-1.5 py-2 text-[13px] font-medium text-ink/55 transition-colors hover:text-ink"
+            >
+              {showAll ? 'Mostrar menos' : `Mostrar ${rest.length} más`}
+              <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${showAll ? 'rotate-180' : ''}`} />
+            </button>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
 /**
- * Inicio del modo PC: el chat con Brody. Sin mensajes muestra el saludo y
- * cuatro accesos a lo que Brody hace mejor (organizar el semestre); con
- * mensajes, la conversación con el campo de chat abajo.
+ * Inicio del modo PC: siempre arranca limpio, con los accesos rápidos y los
+ * chats recientes. Al abrir una conversación guardada se muestra en su propia
+ * ruta (`chat`), así Inicio nunca queda "atrapado" en el chat anterior.
  */
-export function ChatHome() {
+export function ChatHome({ navigate, chatId }: { navigate: (r: Route) => void; chatId?: string }) {
   const subjects = useAppStore((s) => s.subjects)
   const ctx = useAppStore((s) => s.chatContext)
+  const chat = useAppStore((s) => s.chat)
+  const chats = useAppStore((s) => s.chats)
+  const currentChatTitle = useAppStore((s) => s.currentChatTitle)
+  const newChat = useAppStore((s) => s.newChat)
+  const openChat = useAppStore((s) => s.openChat)
+  const deleteChat = useAppStore((s) => s.deleteChat)
+  const renameChat = useAppStore((s) => s.renameChat)
+  const clearChat = useAppStore((s) => s.clearChat)
+
   const [pending, setPending] = useState<PendingSend | null>(null)
+  const [editingTitle, setEditingTitle] = useState(false)
+  const [titleDraft, setTitleDraft] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
   const fileQuick = useRef<Quick | null>(null)
   const ramo = subjects.find((s) => s.id === ctx)?.name ?? null
+  const title = titleOf(chat, currentChatTitle)
+
+  // Al entrar a Inicio, la conversación anterior se guarda y la pantalla queda
+  // limpia. Así "Inicio" siempre significa "empezar de nuevo".
+  useLayoutEffect(() => {
+    if (chatId) return
+    if (useAppStore.getState().chat.length > 0) newChat(null)
+    // Solo al montar la pantalla de Inicio.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatId])
+
+  // Si se abre un chat guardado, se carga una sola vez.
+  useEffect(() => {
+    if (!chatId) return
+    if (useAppStore.getState().currentChatId !== chatId) openChat(chatId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatId])
 
   const start = (q: Quick) => {
     if (q.run.kind === 'send') {
@@ -171,28 +378,121 @@ export function ChatHome() {
     fileRef.current?.click()
   }
 
+  const openThread = (id: string) => {
+    openChat(id)
+    navigate({ name: 'chat', id })
+  }
+
+  const removeOpenChat = () => {
+    if (!chatId) return
+    deleteChat(chatId)
+    clearChat()
+    navigate({ name: 'inicio' })
+  }
+
+  const commitTitle = () => {
+    if (!chatId) return
+    renameChat(chatId, titleDraft)
+    setEditingTitle(false)
+  }
+
   const empty = (
-    <div className="m-auto flex w-full max-w-[680px] flex-col items-center py-10">
-      <img src="/logoapp.png" alt="" className="h-14 w-14 rounded-2xl object-contain" />
-      <h1 className="mt-5 text-center text-[28px] font-semibold tracking-[-0.02em] text-ink">¿En qué te ayudo?</h1>
-      <div className="mt-8 grid w-full grid-cols-2 gap-3">
+    <div className="mx-auto flex min-h-full w-full max-w-[680px] flex-col justify-center py-8">
+      <div className="flex flex-col items-center">
+        <img src="/logoapp.png" alt="" className="h-14 w-14 rounded-2xl object-contain" />
+        <h1 className="mt-5 text-center text-[28px] font-semibold tracking-[-0.02em] text-ink">¿En qué te ayudo?</h1>
+      </div>
+
+      <div className="mt-8 grid w-full grid-cols-2 gap-x-6 border-b border-ink/[0.09]">
         {QUICK.map((q) => (
           <button
             key={q.title}
             type="button"
             onClick={() => start(q)}
-            className="flex items-start gap-3 rounded-xl border border-ink/[0.08] bg-[rgb(var(--card))] p-4 text-left outline-none transition-colors hover:border-ink/[0.16] hover:bg-ink/[0.015] focus-visible:ring-2 focus-visible:ring-ink/25"
+            className="group flex items-start gap-3 border-t border-ink/[0.09] py-3.5 text-left outline-none transition-colors hover:border-ink/25 focus-visible:ring-2 focus-visible:ring-ink/25"
           >
-            <span className="mt-0.5 text-ink/60 [&>svg]:h-5 [&>svg]:w-5">{q.icon}</span>
+            <span className="mt-0.5 text-ink/45 transition-colors group-hover:text-ink/70 [&>svg]:h-5 [&>svg]:w-5">{q.icon}</span>
             <span className="min-w-0">
-              <span className="block text-[14.5px] font-semibold text-ink">{q.title}</span>
-              <span className="mt-0.5 block text-[13px] leading-snug text-ink/50">{q.text}</span>
+              <span className="block text-[14px] font-semibold text-ink">{q.title}</span>
+              <span className="mt-0.5 block text-[12.5px] leading-snug text-ink/50">{q.text}</span>
             </span>
           </button>
         ))}
       </div>
+
+      <RecentChats chats={chats} onOpen={openThread} onRename={renameChat} onDelete={deleteChat} />
     </div>
   )
+
+  if (chatId) {
+    return (
+      <div className="flex h-full flex-col">
+        <header className="flex shrink-0 items-start gap-3 px-8 pb-1 pt-7 xl:px-12">
+          <button
+            type="button"
+            onClick={() => navigate({ name: 'inicio' })}
+            aria-label="Volver al inicio"
+            title="Volver al inicio"
+            className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink/45 transition-colors hover:bg-ink/[0.05] hover:text-ink"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+
+          <div className="min-w-0 flex-1">
+            {editingTitle ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  commitTitle()
+                }}
+              >
+                <input
+                  autoFocus
+                  value={titleDraft}
+                  onChange={(e) => setTitleDraft(e.target.value)}
+                  onBlur={commitTitle}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      setTitleDraft(title)
+                      setEditingTitle(false)
+                    }
+                  }}
+                  aria-label="Nombre del chat"
+                  className="w-full max-w-[560px] rounded-lg border border-ink/20 bg-transparent px-2 py-1 text-[24px] font-semibold tracking-[-0.02em] text-ink outline-none focus:border-ink/40"
+                />
+              </form>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setTitleDraft(title)
+                  setEditingTitle(true)
+                }}
+                className="group flex min-w-0 max-w-full items-center gap-2 text-left"
+                title="Cambiar nombre del chat"
+              >
+                <h1 className="truncate text-[26px] font-semibold tracking-[-0.02em] text-ink">{title}</h1>
+                <PencilIcon className="h-4 w-4 shrink-0 text-ink/30 opacity-0 transition-opacity group-hover:opacity-100" />
+              </button>
+            )}
+            <p className="mt-0.5 text-[13px] text-ink/45">Conversación con Brody</p>
+          </div>
+
+          <button
+            type="button"
+            onClick={removeOpenChat}
+            aria-label="Eliminar chat"
+            title="Eliminar chat"
+            className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink/40 transition-colors hover:bg-rose-500/10 hover:text-rose-500"
+          >
+            <TrashIcon className="h-4 w-4" />
+          </button>
+        </header>
+
+        <ChatView variant="home" composerTools={<ContextPicker />} />
+      </div>
+    )
+  }
 
   return (
     <div className="flex h-full flex-col">

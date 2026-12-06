@@ -9,6 +9,7 @@ import { AppMenuSheet } from './components/ui/AppMenuSheet'
 import { ChatDock } from './features/chat/ChatDock'
 import { useIsDesktop } from './lib/useIsDesktop'
 import { Inicio } from './pages/Inicio'
+import { ChatHome } from './pages/ChatHome'
 import { Calculadora } from './pages/Calculadora'
 import { Horario } from './pages/Horario'
 import { Calendario } from './pages/Calendario'
@@ -38,7 +39,7 @@ export type Route =
   | { name: 'horario' }
   | { name: 'calendario' }
   | { name: 'settings' }
-  | { name: 'chat' }
+  | { name: 'chat'; id?: string }
   | { name: 'profile' }
   | { name: 'subject'; id: string }
   | { name: 'muro' }
@@ -80,7 +81,6 @@ export default function App() {
   // Las rutas del celular y las de PC no son las mismas: en PC el chat es el
   // Inicio y la calculadora vive dentro de cada ramo; en el celular, al revés.
   const toDesktop = (r: Route): Route => {
-    if (r.name === 'chat') return { name: 'inicio' }
     if (r.name === 'subject') return { name: 'ramo', id: r.id, tab: 'calculadora' }
     if (r.name === 'calculadora') {
       if (r.add) return { name: 'nuevo-ramo' }
@@ -94,7 +94,12 @@ export default function App() {
     if (r.name === 'nuevo-ramo') return { name: 'calculadora', add: true }
     return r
   }
-  const nav = (r: Route) => setRoute(isDesktop ? toDesktop(r) : toMobile(r))
+  const nav = (r: Route) => {
+    // En PC, Inicio siempre es un chat nuevo: la conversación que estaba abierta
+    // se guarda en "Chats recientes" y la pantalla vuelve a quedar limpia.
+    if (isDesktop && r.name === 'inicio') useAppStore.getState().newChat(null)
+    setRoute(isDesktop ? toDesktop(r) : toMobile(r))
+  }
   // Al cruzar el umbral de PC, la página abierta se traduce a su equivalente.
   useEffect(() => {
     setRoute((r) => {
@@ -145,7 +150,9 @@ export default function App() {
       ? `subject-${route.id}`
       : route.name === 'ramo'
         ? `ramo-${route.id}`
-        : route.name
+        : route.name === 'chat'
+          ? `chat-${route.id ?? 'nuevo'}`
+          : route.name
 
   const showFps =
     typeof window !== 'undefined' &&
@@ -223,7 +230,12 @@ export default function App() {
               {route.name === 'calculadora' && (
                 <Calculadora navigate={nav} startAdding={route.add} selectId={route.id} />
               )}
-              {route.name === 'chat' && <ChatPage navigate={nav} />}
+              {route.name === 'chat' &&
+                (isDesktop ? (
+                  <ChatHome navigate={nav} chatId={route.id} />
+                ) : (
+                  <ChatPage navigate={nav} chatId={route.id} />
+                ))}
               {route.name === 'horario' && <Horario />}
               {route.name === 'calendario' && <Calendario />}
               {route.name === 'settings' && <Settings navigate={nav} />}

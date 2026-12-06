@@ -22,7 +22,6 @@ export function ChatDock({
   /** Ramo de la página abierta: Brody responde con ese contexto. */
   context?: string | null
 }) {
-  const newChat = useAppStore((s) => s.newChat)
   const accent = useAppStore((s) => s.accent)
   const theme = useAppStore((s) => s.theme)
 
@@ -46,12 +45,6 @@ export function ChatDock({
           className="h-8 w-8 object-contain"
         />
         <h2 className="flex-1 text-[16px] font-bold text-ink">Brody</h2>
-        <button
-          onClick={() => newChat(context ?? null)}
-          className="rounded-xl px-2.5 py-1.5 text-sm font-medium text-ink/50 hover:bg-ink/5"
-        >
-          Nuevo chat
-        </button>
         <button
           onClick={onClose}
           aria-label="Cerrar panel de Brody"

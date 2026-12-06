@@ -425,14 +425,14 @@ export function ChatView({
               className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
             >
               <div
-                className={`max-w-[80%] rounded-3xl text-[15px] ${
+                className={`max-w-[80%] text-[15px] ${
                   localImgs.has(m.id) && m.text === '📸 Imagen'
                     ? 'overflow-hidden' /* imagen sola: sin fondo ni marco, al ras */
                     : m.role === 'user'
-                      ? 'bg-ink px-4 py-2.5 text-surface'
+                      ? 'rounded-3xl bg-ink px-4 py-2.5 text-surface'
                       : m.error
-                        ? 'bg-rose-500/15 px-4 py-2.5 text-rose-700 dark:text-rose-200'
-                        : 'glass glass-highlight px-4 py-2.5 text-ink'
+                        ? 'text-rose-600 dark:text-rose-300'
+                        : 'text-ink' /* la IA escribe nativo: sin burbuja, solo texto */
                 }`}
               >
                 {localImgs.has(m.id) && (
@@ -487,15 +487,15 @@ export function ChatView({
         )}
         {loading &&
           (tidyPartial(streamText) ? (
-            /* Brody escribiendo en vivo: misma burbuja que la respuesta final. */
+            /* Brody escribiendo en vivo: el mismo texto nativo de la respuesta final. */
             <div className="flex justify-start">
-              <div className="glass glass-highlight max-w-[80%] rounded-3xl px-4 py-2.5 text-[15px] text-ink">
+              <div className="max-w-[80%] text-[15px] text-ink">
                 <RichText text={tidyPartial(streamText)} />
               </div>
             </div>
           ) : (
             <div className="flex justify-start">
-              <div className="glass glass-highlight rounded-3xl px-4 py-3 text-ink/50">
+              <div className="py-1.5 text-ink/50">
                 <span className="inline-flex gap-1">
                   <Dot /> <Dot d={0.15} /> <Dot d={0.3} />
                 </span>

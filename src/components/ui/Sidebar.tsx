@@ -1,14 +1,16 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { motion } from 'framer-motion'
 import type { Route } from '../../App'
 import type { RamoFolder, Shortcut, Subject } from '../../lib/types'
 import { useAppStore } from '../../store/useAppStore'
 import { useSocial } from '../../features/social/store'
 import { avatarSrc } from '../../lib/avatars'
 import { FolderGlyph, folderRgb } from '../../features/subjects/FolderArt'
+import { Reveal, revealRow } from './Reveal'
 import {
   CalculatorIcon,
   CalendarIcon,
-  ChatPlusIcon,
+  ChatBubbleIcon,
   ChevronDown,
   ChevronRight,
   ClockIcon,
@@ -18,6 +20,7 @@ import {
   FolderOutlineIcon,
   HomeIcon,
   MoonIcon,
+  PencilIcon,
   PlusIcon,
   SettingsIcon,
   SidebarIcon,
@@ -190,19 +193,25 @@ function FolderBranch({
         const isOpen = open.has(f.id)
         const active = route.name === 'ramo' && route.id === s.id && route.tab !== 'calculadora' && route.folder === f.id
         return (
-          <div key={f.id}>
+          <motion.div key={f.id} variants={revealRow}>
             <Row
               depth={depth}
               icon={<FolderOutlineIcon />}
               label={f.name}
               active={active}
               lead={kids ? <Disclosure open={isOpen} onClick={() => toggle(f.id)} label={f.name} /> : null}
-              onClick={() => navigate({ name: 'ramo', id: s.id, tab: 'archivos', folder: f.id })}
+              onClick={() => {
+                // Tocar la carpeta (no solo la flechita) la abre o la cierra.
+                if (kids) toggle(f.id)
+                navigate({ name: 'ramo', id: s.id, tab: 'archivos', folder: f.id })
+              }}
             />
-            {kids && isOpen && (
-              <FolderBranch s={s} parentId={f.id} depth={depth + 1} route={route} open={open} toggle={toggle} navigate={navigate} />
+            {kids && (
+              <Reveal open={isOpen}>
+                <FolderBranch s={s} parentId={f.id} depth={depth + 1} route={route} open={open} toggle={toggle} navigate={navigate} />
+              </Reveal>
             )}
-          </div>
+          </motion.div>
         )
       })}
     </>
@@ -232,14 +241,13 @@ export function Sidebar({
 }) {
   const subjects = useAppStore((s) => s.subjects)
   const chats = useAppStore((s) => s.chats)
-  const currentChatId = useAppStore((s) => s.currentChatId)
-  const chat = useAppStore((s) => s.chat)
   const shortcuts = useAppStore((s) => s.shortcuts)
   const theme = useAppStore((s) => s.theme)
   const setTheme = useAppStore((s) => s.setTheme)
-  const newChat = useAppStore((s) => s.newChat)
   const openChat = useAppStore((s) => s.openChat)
   const deleteChat = useAppStore((s) => s.deleteChat)
+  const clearChat = useAppStore((s) => s.clearChat)
+  const renameChat = useAppStore((s) => s.renameChat)
   const removeShortcut = useAppStore((s) => s.removeShortcut)
   const userName = useAppStore((s) => s.userName)
   const avatar = useAppStore((s) => s.avatar)
@@ -263,6 +271,8 @@ export function Sidebar({
   }
   const [openSet, toggleOpen] = useStoredSet('ui.ramosOpen')
   const [sections, toggleSection] = useStoredSet('ui.sidebarSections', ['chats', 'ramos', 'accesos'])
+  const [renamingChat, setRenamingChat] = useState<string | null>(null)
+  const [chatDraft, setChatDraft] = useState('')
 
   // El ramo (y la carpeta) abiertos en la página quedan desplegados en el árbol.
   const ramoId = route.name === 'ramo' ? route.id : null
@@ -293,6 +303,26 @@ export function Sidebar({
     else navigate({ name: 'ramo', id: sc.subjectId, tab: 'archivos', folder: sc.folderId ?? null, file: sc.fileId })
   }
 
+  const startRenameChat = (id: string, title: string) => {
+    setRenamingChat(id)
+    setChatDraft(title)
+  }
+
+  const commitChatName = (id: string) => {
+    renameChat(id, chatDraft)
+    setRenamingChat(null)
+  }
+
+  /** Borra un chat; si es el que está abierto, vuelve a Inicio limpio. */
+  const removeChat = (id: string) => {
+    const wasOpen = route.name === 'chat' && route.id === id
+    deleteChat(id)
+    if (wasOpen) {
+      clearChat()
+      navigate({ name: 'inicio' })
+    }
+  }
+
   return (
     <aside
       className={`flex h-full shrink-0 flex-col border-r border-ink/[0.06] bg-ink/[0.022] transition-[width] duration-200 ${
@@ -320,16 +350,7 @@ export function Sidebar({
 
       <nav className={`min-h-0 flex-1 overflow-y-auto pb-3 [scrollbar-width:thin] ${collapsed ? 'px-2' : 'px-2.5'}`}>
         <div className="space-y-px">
-          <Row collapsed={collapsed} icon={<HomeIcon />} label="Inicio" active={onHome && chat.length === 0} onClick={() => navigate({ name: 'inicio' })} />
-          <Row
-            collapsed={collapsed}
-            icon={<ChatPlusIcon />}
-            label="Nuevo chat"
-            onClick={() => {
-              newChat(null)
-              navigate({ name: 'inicio' })
-            }}
-          />
+          <Row collapsed={collapsed} icon={<HomeIcon />} label="Inicio" active={onHome} onClick={() => navigate({ name: 'inicio' })} />
           <Row collapsed={collapsed} icon={<CalendarIcon />} label="Calendario" active={route.name === 'calendario'} onClick={() => navigate({ name: 'calendario' })} />
           <Row collapsed={collapsed} icon={<ClockIcon />} label="Horario" active={route.name === 'horario'} onClick={() => navigate({ name: 'horario' })} />
           <Row
@@ -344,52 +365,89 @@ export function Sidebar({
               else toggleOpen('comunidad')
             }}
           />
-          {!collapsed &&
-            communityOpen &&
-            COMMUNITY.map((c) => (
-              <Row
-                key={c.id}
-                depth={1}
-                icon={<span className="h-1.5 w-1.5 rounded-full bg-current" />}
-                label={c.label}
-                active={route.name === c.id}
-                trail={
-                  c.id === 'mensajes' && unread > 0 ? (
-                    <span className="mr-2 min-w-[18px] rounded-full bg-sky-500 px-1.5 text-center text-[11px] font-semibold leading-[18px] text-white">
-                      {unread > 9 ? '9+' : unread}
-                    </span>
-                  ) : null
-                }
-                onClick={() => navigate({ name: c.id })}
-              />
-            ))}
+          {!collapsed && (
+            <Reveal open={communityOpen}>
+              {COMMUNITY.map((c) => (
+                <motion.div key={c.id} variants={revealRow}>
+                  <Row
+                    depth={1}
+                    icon={<span className="h-1.5 w-1.5 rounded-full bg-current" />}
+                    label={c.label}
+                    active={route.name === c.id}
+                    trail={
+                      c.id === 'mensajes' && unread > 0 ? (
+                        <span className="mr-2 min-w-[18px] rounded-full bg-sky-500 px-1.5 text-center text-[11px] font-semibold leading-[18px] text-white">
+                          {unread > 9 ? '9+' : unread}
+                        </span>
+                      ) : null
+                    }
+                    onClick={() => navigate({ name: c.id })}
+                  />
+                </motion.div>
+              ))}
+            </Reveal>
+          )}
         </div>
 
         {/* Chats recientes */}
         {!collapsed && chats.length > 0 && (
           <>
             <SectionTitle label="Chats recientes" open={sections.has('chats')} onToggle={() => toggleSection('chats')} />
-            {sections.has('chats') && (
+            <Reveal open={sections.has('chats')}>
               <div className="space-y-px">
                 {chats.slice(0, 5).map((c) => (
-                  <Row
-                    key={c.id}
-                    icon={<span className="h-1.5 w-1.5 rounded-full bg-current opacity-60" />}
-                    label={c.title}
-                    active={onHome && c.id === currentChatId}
-                    trail={
-                      <HoverAction label="Borrar chat" onClick={() => deleteChat(c.id)}>
-                        <CloseIcon className="h-3 w-3" />
-                      </HoverAction>
-                    }
-                    onClick={() => {
-                      openChat(c.id)
-                      navigate({ name: 'inicio' })
-                    }}
-                  />
+                  <motion.div key={c.id} variants={revealRow}>
+                    {renamingChat === c.id ? (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault()
+                          commitChatName(c.id)
+                        }}
+                        className="flex h-8 items-center gap-2 rounded-lg px-2.5"
+                      >
+                        <span className="flex w-4 shrink-0 items-center justify-center text-ink/55">
+                          <ChatBubbleIcon className="h-[18px] w-[18px]" />
+                        </span>
+                        <input
+                          autoFocus
+                          value={chatDraft}
+                          onChange={(e) => setChatDraft(e.target.value)}
+                          onBlur={() => commitChatName(c.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape') {
+                              setChatDraft(c.title)
+                              setRenamingChat(null)
+                            }
+                          }}
+                          aria-label="Nombre del chat"
+                          className="min-w-0 flex-1 rounded border border-ink/20 bg-transparent px-1.5 py-0.5 text-[13px] text-ink outline-none focus:border-ink/40"
+                        />
+                      </form>
+                    ) : (
+                      <Row
+                        icon={<span className="h-1.5 w-1.5 rounded-full bg-current opacity-60" />}
+                        label={c.title}
+                        active={route.name === 'chat' && route.id === c.id}
+                        trail={
+                          <span className="flex items-center">
+                            <HoverAction label="Cambiar nombre del chat" onClick={() => startRenameChat(c.id, c.title)}>
+                              <PencilIcon className="h-3 w-3" />
+                            </HoverAction>
+                            <HoverAction label="Borrar chat" onClick={() => removeChat(c.id)}>
+                              <CloseIcon className="h-3 w-3" />
+                            </HoverAction>
+                          </span>
+                        }
+                        onClick={() => {
+                          openChat(c.id)
+                          navigate({ name: 'chat', id: c.id })
+                        }}
+                      />
+                    )}
+                  </motion.div>
                 ))}
               </div>
-            )}
+            </Reveal>
           </>
         )}
 
@@ -425,7 +483,7 @@ export function Sidebar({
                 </button>
               }
             />
-            {sections.has('ramos') && (
+            <Reveal open={sections.has('ramos')}>
               <div className="space-y-px">
                 {subjects.length === 0 && (
                   <p className="px-2.5 py-1.5 text-[12.5px] leading-snug text-ink/45">Agrega tus ramos con el +. Cada uno tendrá sus carpetas y su calculadora.</p>
@@ -433,35 +491,37 @@ export function Sidebar({
                 {subjects.map((s) => {
                   const isOpen = openSet.has(s.id)
                   return (
-                    <div key={s.id}>
+                    <motion.div key={s.id} variants={revealRow}>
                       <Row
                         icon={<FolderGlyph rgb={folderRgb(s.color)} />}
                         label={s.name}
                         active={ramoId === s.id && route.name === 'ramo' && !route.folder && route.tab !== 'calculadora'}
                         lead={<Disclosure open={isOpen} onClick={() => toggleOpen(s.id)} label={s.name} />}
-                        onClick={() => navigate({ name: 'ramo', id: s.id, tab: 'archivos' })}
+                        onClick={() => {
+                          // Tocar el ramo (no solo la flechita) lo abre o lo cierra.
+                          toggleOpen(s.id)
+                          navigate({ name: 'ramo', id: s.id, tab: 'archivos' })
+                        }}
                       />
-                      {isOpen && (
-                        <>
-                          <FolderBranch s={s} parentId={null} depth={1} route={route} open={openSet} toggle={toggleOpen} navigate={navigate} />
-                          <Row
-                            depth={1}
-                            icon={<CalculatorIcon />}
-                            label="Calculadora"
-                            active={ramoId === s.id && route.name === 'ramo' && route.tab === 'calculadora'}
-                            onClick={() => navigate({ name: 'ramo', id: s.id, tab: 'calculadora' })}
-                          />
-                        </>
-                      )}
-                    </div>
+                      <Reveal open={isOpen}>
+                        <FolderBranch s={s} parentId={null} depth={1} route={route} open={openSet} toggle={toggleOpen} navigate={navigate} />
+                        <Row
+                          depth={1}
+                          icon={<CalculatorIcon />}
+                          label="Calculadora"
+                          active={ramoId === s.id && route.name === 'ramo' && route.tab === 'calculadora'}
+                          onClick={() => navigate({ name: 'ramo', id: s.id, tab: 'calculadora' })}
+                        />
+                      </Reveal>
+                    </motion.div>
                   )
                 })}
               </div>
-            )}
+            </Reveal>
 
             {/* Accesos directos */}
             <SectionTitle label="Accesos directos" open={sections.has('accesos')} onToggle={() => toggleSection('accesos')} />
-            {sections.has('accesos') && (
+            <Reveal open={sections.has('accesos')}>
               <div className="space-y-px">
                 {shortcuts.length === 0 ? (
                   <p className="px-2.5 py-1.5 text-[12.5px] leading-snug text-ink/45">
@@ -471,22 +531,23 @@ export function Sidebar({
                   shortcuts.map((sc) => {
                     const s = subjects.find((x) => x.id === sc.subjectId)
                     return (
-                      <Row
-                        key={sc.id}
-                        icon={shortcutIcon(sc, s)}
-                        label={sc.label}
-                        trail={
-                          <HoverAction label="Quitar de accesos directos" onClick={() => removeShortcut(sc.id)}>
-                            <CloseIcon className="h-3 w-3" />
-                          </HoverAction>
-                        }
-                        onClick={() => goShortcut(sc)}
-                      />
+                      <motion.div key={sc.id} variants={revealRow}>
+                        <Row
+                          icon={shortcutIcon(sc, s)}
+                          label={sc.label}
+                          trail={
+                            <HoverAction label="Quitar de accesos directos" onClick={() => removeShortcut(sc.id)}>
+                              <CloseIcon className="h-3 w-3" />
+                            </HoverAction>
+                          }
+                          onClick={() => goShortcut(sc)}
+                        />
+                      </motion.div>
                     )
                   })
                 )}
               </div>
-            )}
+            </Reveal>
           </>
         )}
       </nav>

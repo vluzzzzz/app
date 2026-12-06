@@ -70,6 +70,8 @@ type State = {
   chat: ChatMessage[]
   /** Id de la conversación abierta. */
   currentChatId: string
+  /** Nombre propio de la conversación abierta ('' = usar el primer mensaje). */
+  currentChatTitle: string
   /** Ramo elegido como contexto de la conversación abierta (null = General). */
   chatContext: string | null
   /** Conversaciones anteriores (sin la abierta), la más reciente primero. */
@@ -129,6 +131,8 @@ type Actions = {
   /** Abre una conversación guardada (la abierta pasa a la lista). */
   openChat: (id: string) => void
   deleteChat: (id: string) => void
+  /** Cambia el nombre visible de una conversación (abierta o guardada). */
+  renameChat: (id: string, title: string) => void
   setChats: (chats: ChatThread[]) => void
   setChatContext: (subjectId: string | null) => void
 
@@ -241,6 +245,7 @@ export const useAppStore = create<State & Actions>()(
       nameMonth: '',
       chat: [],
       currentChatId: makeId(),
+      currentChatTitle: '',
       chatContext: null,
       chats: [],
       shortcuts: [],
@@ -274,6 +279,7 @@ export const useAppStore = create<State & Actions>()(
           subjects: [],
           chat: [],
           chats: [],
+          currentChatTitle: '',
           chatContext: null,
           shortcuts: [],
           // Re-sembrar las tareas de arranque (como en una cuenta nueva).
@@ -296,12 +302,13 @@ export const useAppStore = create<State & Actions>()(
         }),
       pushChat: (m) => set((st) => ({ chat: [...st.chat, m] })),
       setChat: (chat) => set({ chat }),
-      clearChat: () => set({ chat: [] }),
+      clearChat: () => set({ chat: [], currentChatTitle: '' }),
       newChat: (context = null) =>
         set((st) => ({
           chats: archive(st),
           chat: [],
           currentChatId: makeId(),
+          currentChatTitle: '',
           chatContext: context,
         })),
       openChat: (id) =>
@@ -312,10 +319,20 @@ export const useAppStore = create<State & Actions>()(
             chats: archive(st).filter((c) => c.id !== id),
             chat: thread.messages,
             currentChatId: thread.id,
+            currentChatTitle: thread.title,
             chatContext: thread.context,
           }
         }),
       deleteChat: (id) => set((st) => ({ chats: st.chats.filter((c) => c.id !== id) })),
+      renameChat: (id, title) =>
+        set((st) => {
+          const clean = title.trim().replace(/\s+/g, ' ').slice(0, 80)
+          if (!clean) return {}
+          if (id === st.currentChatId) return { currentChatTitle: clean }
+          return {
+            chats: st.chats.map((c) => (c.id === id ? { ...c, title: clean } : c)),
+          }
+        }),
       setChats: (chats) => set({ chats: chats.slice(0, MAX_CHATS) }),
       setChatContext: (chatContext) => set({ chatContext }),
 
@@ -546,7 +563,7 @@ function archive(st: State): ChatThread[] {
   if (!st.chat.length) return rest
   const thread: ChatThread = {
     id: st.currentChatId,
-    title: chatTitle(st.chat),
+    title: st.currentChatTitle || chatTitle(st.chat),
     context: st.chatContext,
     updatedAt: Date.now(),
     messages: st.chat,
