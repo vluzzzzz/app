@@ -86,6 +86,8 @@ const MESSAGES: Record<string, string> = {
   ERROR_ARCHIVO: 'No se pudo procesar el archivo.',
   TIPO_ARCHIVO_RAMO: 'Ese tipo de archivo no se puede guardar. Sube PDF, imágenes, Word, PowerPoint, Excel o texto.',
   SIN_ESPACIO: 'No te queda espacio. Borra archivos que ya no uses para subir más.',
+  FALTA_MIGRACION: 'Falta aplicar la actualización de carpetas en Supabase (SQL 003_carpetas.sql).',
+  FALTA_BUCKET: 'Falta crear el espacio de archivos de los ramos en Supabase (SQL 002_archivos_ramos.sql).',
 }
 
 /** Texto para mostrarle al usuario a partir de un error. */
