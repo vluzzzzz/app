@@ -1,5 +1,5 @@
 import { partialReply, readSse, tidyPartial } from './stream'
-import { parseModelOutput, repairJsonEscapes } from '../../supabase/functions/chat/parse'
+import { parseModelOutput, repairJsonEscapes } from './parse'
 import { buildSystemPrompt } from './prompt'
 
 describe('partialReply', () => {
