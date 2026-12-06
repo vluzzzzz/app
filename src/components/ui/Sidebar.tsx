@@ -15,6 +15,7 @@ import {
   ChevronRight,
   ClockIcon,
   CloseIcon,
+  CollectionIcon,
   DotsIcon,
   FileTextIcon,
   FolderOutlineIcon,
@@ -221,6 +222,7 @@ function FolderBranch({
 function shortcutIcon(sc: Shortcut, s: Subject | undefined): ReactNode {
   if (sc.kind === 'calc') return <CalculatorIcon />
   if (sc.kind === 'file') return <FileTextIcon />
+  if (sc.kind === 'collection') return <CollectionIcon />
   if (sc.kind === 'ramo') return <FolderGlyph rgb={folderRgb(s?.color)} />
   return <FolderOutlineIcon />
 }
@@ -300,6 +302,7 @@ export function Sidebar({
   const goShortcut = (sc: Shortcut) => {
     if (sc.kind === 'calc') navigate({ name: 'ramo', id: sc.subjectId, tab: 'calculadora' })
     else if (sc.kind === 'ramo') navigate({ name: 'ramo', id: sc.subjectId, tab: 'archivos' })
+    else if (sc.kind === 'collection') navigate({ name: 'ramo', id: sc.subjectId, tab: 'archivos', folder: sc.folderId ?? null, collection: sc.collectionId })
     else navigate({ name: 'ramo', id: sc.subjectId, tab: 'archivos', folder: sc.folderId ?? null, file: sc.fileId })
   }
 

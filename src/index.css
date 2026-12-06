@@ -214,3 +214,47 @@ body {
     background: #fff;
   }
 }
+
+/* Capa de texto de pdf.js: invisible, pero se puede seleccionar y copiar. */
+.textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 0;
+}
+.textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+.textLayer ::selection {
+  background: rgb(14 165 233 / 0.28);
+}
+.textLayer br::selection {
+  background: transparent;
+}
+.textLayer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  user-select: none;
+}
+.textLayer.selecting .endOfContent {
+  top: 0;
+}
+
+/* Hoja de papel: siempre blanca con texto oscuro, también en tema oscuro. */
+.paper {
+  --ink: 24 24 27;
+  --card: 255 255 255;
+  color-scheme: light;
+}

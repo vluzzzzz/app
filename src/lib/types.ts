@@ -43,6 +43,40 @@ export type Subject = {
   optativa?: Optativa
   /** Carpetas de archivos del ramo (árbol plano por parentId). */
   folders?: RamoFolder[]
+  /** Recopilaciones: documentos armados con recortes de los PDF del ramo. */
+  collections?: Collection[]
+}
+
+/** Recorte de una región de un PDF del ramo. */
+export type ClipBlock = {
+  id: string
+  type: 'clip'
+  fileId: number
+  /** Nombre del PDF de origen (para mostrarlo aunque el archivo cambie de nombre). */
+  fileName: string
+  /** Página de origen (desde 1). */
+  page: number
+  /** Región en puntos PDF: [x0, y0, x1, y1], origen abajo a la izquierda. */
+  rect: [number, number, number, number]
+  /** Ancho en el documento, como fracción del ancho útil de la hoja (0.25-1). */
+  width: number
+}
+
+export type CollectionBlock =
+  | ClipBlock
+  | { id: string; type: 'heading' | 'text'; text: string }
+  | { id: string; type: 'break' }
+
+/** Documento editable hecho con recortes, títulos y textos breves. */
+export type Collection = {
+  id: string
+  name: string
+  /** Carpeta del ramo donde se guarda (null = raíz). */
+  folderId: string | null
+  blocks: CollectionBlock[]
+  /** Muestra el documento y la página de origen bajo cada recorte al exportar. */
+  showSources?: boolean
+  updatedAt: string
 }
 
 /** Carpeta dentro de la pestaña Archivos de un ramo. */
@@ -56,10 +90,11 @@ export type RamoFolder = {
 /** Elemento fijado en "Accesos directos" de la barra lateral. */
 export type Shortcut = {
   id: string
-  kind: 'ramo' | 'calc' | 'folder' | 'file'
+  kind: 'ramo' | 'calc' | 'folder' | 'file' | 'collection'
   subjectId: string
   folderId?: string
   fileId?: number
+  collectionId?: string
   label: string
 }
 

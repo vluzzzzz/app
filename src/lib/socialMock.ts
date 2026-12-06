@@ -282,7 +282,8 @@ export async function mockCall(action: string, d: Record<string, unknown>): Prom
       return f
     }
     case 'fileOpen':
-      return { url: 'about:blank' }
+      // Las capturas de prueba sirven un PDF de ejemplo en esta dirección.
+      return { url: `https://mock.brody.local/ramos/${d.id}` }
     case 'fileMove': {
       const f = ramoFiles.find((x) => x.id === d.id)!
       f.folder_id = (d.folder as string) || null

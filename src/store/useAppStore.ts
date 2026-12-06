@@ -5,6 +5,8 @@ import {
   DEFAULT_SCALE,
   type CalendarEvent,
   type ClassBlock,
+  type Collection,
+  type CollectionBlock,
   type GradeNode,
   type GradeScale,
   type RamoFolder,
@@ -145,6 +147,11 @@ type Actions = {
   renameFolder: (subjectId: string, folderId: string, name: string) => void
   /** Borra la carpeta; sus subcarpetas pasan a la carpeta de arriba. */
   removeFolder: (subjectId: string, folderId: string) => void
+
+  /** --- Recopilaciones de un ramo --- */
+  addCollection: (subjectId: string, input: { name: string; folderId: string | null; blocks?: CollectionBlock[] }) => string
+  updateCollection: (subjectId: string, id: string, patch: Partial<Omit<Collection, 'id'>>) => void
+  removeCollection: (subjectId: string, id: string) => void
 
   /** --- Tareas --- */
   /** Reemplaza todas las tareas (para hidratar desde la nube). */
@@ -339,7 +346,11 @@ export const useAppStore = create<State & Actions>()(
       addShortcut: (sc) =>
         set((st) => {
           const same = (x: Shortcut) =>
-            x.kind === sc.kind && x.subjectId === sc.subjectId && x.folderId === sc.folderId && x.fileId === sc.fileId
+            x.kind === sc.kind &&
+            x.subjectId === sc.subjectId &&
+            x.folderId === sc.folderId &&
+            x.fileId === sc.fileId &&
+            x.collectionId === sc.collectionId
           if (st.shortcuts.some(same)) return {}
           return { shortcuts: [...st.shortcuts, { ...sc, id: makeId() }].slice(-MAX_SHORTCUTS) }
         }),
@@ -373,9 +384,35 @@ export const useAppStore = create<State & Actions>()(
               folders: (s.folders ?? [])
                 .filter((f) => f.id !== folderId)
                 .map((f) => (f.parentId === folderId ? { ...f, parentId: gone.parentId } : f)),
+              collections: s.collections?.map((c) => (c.folderId === folderId ? { ...c, folderId: gone.parentId } : c)),
             }
           }),
           shortcuts: st.shortcuts.filter((x) => !(x.kind === 'folder' && x.folderId === folderId)),
+        })),
+
+      addCollection: (subjectId, { name, folderId, blocks }) => {
+        const id = makeId()
+        const col: Collection = { id, name: name.trim() || 'Recopilación', folderId, blocks: blocks ?? [], showSources: true, updatedAt: new Date().toISOString() }
+        set((st) => ({
+          subjects: mapSubject(st.subjects, subjectId, (s) => ({ ...s, collections: [...(s.collections ?? []), col] })),
+        }))
+        return id
+      },
+      updateCollection: (subjectId, id, patch) =>
+        set((st) => ({
+          subjects: mapSubject(st.subjects, subjectId, (s) => ({
+            ...s,
+            collections: (s.collections ?? []).map((c) => (c.id === id ? { ...c, ...patch, updatedAt: new Date().toISOString() } : c)),
+          })),
+          shortcuts:
+            patch.name !== undefined
+              ? st.shortcuts.map((x) => (x.kind === 'collection' && x.collectionId === id ? { ...x, label: patch.name || x.label } : x))
+              : st.shortcuts,
+        })),
+      removeCollection: (subjectId, id) =>
+        set((st) => ({
+          subjects: mapSubject(st.subjects, subjectId, (s) => ({ ...s, collections: (s.collections ?? []).filter((c) => c.id !== id) })),
+          shortcuts: st.shortcuts.filter((x) => !(x.kind === 'collection' && x.collectionId === id)),
         })),
 
       setTasks: (tasks) => set({ tasks }),

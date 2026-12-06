@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import type { Route } from '../../App'
-import type { RamoFolder, Subject } from '../../lib/types'
+import type { Collection, RamoFolder, Subject } from '../../lib/types'
 import { useAppStore } from '../../store/useAppStore'
 import { SPRING } from '../../lib/motion'
 import { MONTH_NAMES } from '../../lib/schedule'
@@ -10,22 +10,23 @@ import {
   RAMO_ACCEPT,
   deleteFile,
   fileKind,
-  listFiles,
   moveFile,
   moveFolderFiles,
   openFile,
   ramoFileProblem,
   renameFile,
   uploadFile,
-  type FilesSummary,
   type RamoFile,
 } from '../../lib/files'
+import { useRamoFiles, viewable } from '../workspace/files'
 import { fileSize } from '../social/ui'
 import { useSocial } from '../social/store'
 import { FolderArt, folderRgb } from './FolderArt'
 import {
   ChevronRight,
   CloseIcon,
+  CollectionIcon,
+  LayoutTwoIcon,
   DotsIcon,
   DownloadIcon,
   FileTextIcon,
@@ -141,6 +142,8 @@ type Dialog =
   | { kind: 'renameFolder'; folder: RamoFolder }
   | { kind: 'renameFile'; file: RamoFile }
   | { kind: 'move'; file: RamoFile }
+  | { kind: 'renameCollection'; col: Collection }
+  | { kind: 'moveCollection'; col: Collection }
   | { kind: 'confirmFolder'; folder: RamoFolder }
   | null
 
@@ -154,20 +157,28 @@ export function RamoFiles({
   folderId,
   navigate,
   highlightFile,
+  onOpenFile,
+  onOpenCollection,
+  toolbarEnd,
 }: {
   subject: Subject
   folderId: string | null
   navigate: (r: Route) => void
   highlightFile?: number
+  /** Abre un PDF o una imagen dentro de Brody (`beside` = junto al documento actual). */
+  onOpenFile?: (f: RamoFile, beside?: boolean) => void
+  onOpenCollection?: (c: Collection, beside?: boolean) => void
+  toolbarEnd?: ReactNode
 }) {
   const notify = useSocial((s) => s.notify)
   const addFolder = useAppStore((s) => s.addFolder)
   const renameFolderStore = useAppStore((s) => s.renameFolder)
   const removeFolder = useAppStore((s) => s.removeFolder)
   const addShortcut = useAppStore((s) => s.addShortcut)
+  const updateCollection = useAppStore((s) => s.updateCollection)
+  const removeCollection = useAppStore((s) => s.removeCollection)
 
-  const [summary, setSummary] = useState<FilesSummary | null>(null)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const { summary, error: loadError, reload: load } = useRamoFiles(subject.id)
   const [query, setQuery] = useState('')
   const [uploading, setUploading] = useState<{ key: string; name: string }[]>([])
   const [dragging, setDragging] = useState(false)
@@ -178,22 +189,8 @@ export function RamoFiles({
   const folders = subject.folders ?? []
   const subfolders = childFolders(folders, folderId)
 
-  const load = useCallback(async () => {
-    try {
-      const r = await listFiles(subject.id)
-      setSummary(r)
-      setLoadError(null)
-    } catch (e) {
-      setLoadError(errorText(e))
-    }
-  }, [subject.id])
-
-  useEffect(() => {
-    setSummary((prev) => (prev && prev.files ? prev : null))
-    void load()
-  }, [load])
-
   const allFiles = summary?.files ?? null
+  const collections = subject.collections ?? []
   const here = allFiles?.filter((f) => (f.folder_id ?? null) === folderId) ?? null
   // Cuántos archivos tiene cada carpeta (contando sus subcarpetas).
   const countIn = (fid: string): number => {
@@ -207,12 +204,13 @@ export function RamoFiles({
         grew = true
       }
     }
-    return allFiles.filter((f) => f.folder_id && ids.has(f.folder_id)).length
+    return allFiles.filter((f) => f.folder_id && ids.has(f.folder_id)).length + collections.filter((c) => c.folderId && ids.has(c.folderId)).length
   }
 
   const q = fold(query.trim())
   const shownFolders = q ? subfolders.filter((f) => fold(f.name).includes(q)) : subfolders
   const shownFiles = here ? (q ? here.filter((f) => fold(f.name).includes(q)) : here) : null
+  const shownCollections = collections.filter((c) => c.folderId === folderId && (!q || fold(c.name).includes(q)))
 
   const upload = async (list: FileList | File[]) => {
     const ok: File[] = []
@@ -241,6 +239,7 @@ export function RamoFiles({
   }
 
   const open = async (f: RamoFile, download: boolean) => {
+    if (!download && onOpenFile && viewable(f)) return onOpenFile(f)
     const tab = download ? null : window.open('', '_blank')
     try {
       const { url } = await openFile(f.id, download)
@@ -275,6 +274,7 @@ export function RamoFiles({
     if (d.kind === 'newFolder' && value) addFolder(subject.id, folderId, value)
     else if (d.kind === 'renameFolder' && value) renameFolderStore(subject.id, d.folder.id, value)
     else if (d.kind === 'renameFile' && value) await act(() => renameFile(d.file.id, value), 'Listo.')
+    else if (d.kind === 'renameCollection' && value) updateCollection(subject.id, d.col.id, { name: value })
     else if (d.kind === 'confirmFolder') {
       await act(() => moveFolderFiles(subject.id, d.folder.id, d.folder.parentId), '')
       removeFolder(subject.id, d.folder.id)
@@ -330,6 +330,7 @@ export function RamoFiles({
         >
           <UploadIcon className="h-[18px] w-[18px]" /> Subir archivo
         </button>
+        {toolbarEnd}
       </div>
 
       <div className="mt-5 min-h-0 flex-1 overflow-y-auto pb-6 [scrollbar-width:thin]">
@@ -414,7 +415,7 @@ export function RamoFiles({
               <div key={i} className="h-12 animate-pulse rounded-lg bg-ink/[0.04]" />
             ))}
           </div>
-        ) : shownFiles.length === 0 && uploading.length === 0 ? (
+        ) : shownFiles.length === 0 && shownCollections.length === 0 && uploading.length === 0 ? (
           <div
             className={`rounded-xl border border-dashed px-4 py-10 text-center text-[13.5px] transition-colors ${
               dragging ? 'border-ink/40 bg-ink/[0.04] text-ink' : 'border-ink/15 text-ink/45'
@@ -439,6 +440,66 @@ export function RamoFiles({
                 <span className="text-ink/40">Subiendo…</span>
                 <span />
                 <span />
+              </div>
+            ))}
+            {shownCollections.map((c) => (
+              <div
+                key={c.id}
+                className="group grid grid-cols-[minmax(0,1fr)_170px_110px_40px] items-center border-t border-ink/[0.06] px-3 text-[14px] transition-colors hover:bg-ink/[0.025]"
+                style={{ height: 48 }}
+              >
+                <button type="button" onClick={() => onOpenCollection?.(c)} className="flex min-w-0 items-center gap-2.5 py-2 text-left">
+                  <CollectionIcon className="h-[18px] w-[18px] shrink-0 text-ink/45" />
+                  <span className="truncate font-medium text-ink">{c.name}</span>
+                  <span className="shrink-0 rounded px-1.5 text-[11px] font-medium text-ink/40">Recopilación</span>
+                </button>
+                <span className="tabular-nums text-ink/55">{fmtDate(c.updatedAt)}</span>
+                <span className="tabular-nums text-ink/55">
+                  {c.blocks.filter((b) => b.type === 'clip').length} {c.blocks.filter((b) => b.type === 'clip').length === 1 ? 'recorte' : 'recortes'}
+                </span>
+                <div className="relative flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setMenuFor(menuFor === `c${c.id}` ? null : `c${c.id}`)}
+                    aria-label="Opciones de la recopilación"
+                    aria-expanded={menuFor === `c${c.id}`}
+                    className="flex h-8 w-8 items-center justify-center rounded-md text-ink/40 opacity-0 transition-opacity hover:bg-ink/[0.06] hover:text-ink group-hover:opacity-100 aria-expanded:opacity-100"
+                  >
+                    <DotsIcon className="h-4 w-4" />
+                  </button>
+                  <AnimatePresence>
+                    {menuFor === `c${c.id}` && (
+                      <Menu
+                        onClose={() => setMenuFor(null)}
+                        items={[
+                          { label: 'Abrir', icon: <CollectionIcon />, onClick: () => { onOpenCollection?.(c); setMenuFor(null) } },
+                          { label: 'Abrir al lado', icon: <LayoutTwoIcon />, onClick: () => { onOpenCollection?.(c, true); setMenuFor(null) } },
+                          { label: 'Renombrar', icon: <PencilIcon />, onClick: () => { setDialog({ kind: 'renameCollection', col: c }); setMenuFor(null) } },
+                          { label: 'Mover a…', icon: <FolderPlusIcon />, onClick: () => { setDialog({ kind: 'moveCollection', col: c }); setMenuFor(null) } },
+                          {
+                            label: 'Fijar en accesos',
+                            icon: <PinOutlineIcon />,
+                            onClick: () => {
+                              addShortcut({ kind: 'collection', subjectId: subject.id, folderId: c.folderId ?? undefined, collectionId: c.id, label: c.name })
+                              setMenuFor(null)
+                              notify('Fijado en accesos directos.')
+                            },
+                          },
+                          {
+                            label: 'Borrar',
+                            icon: <TrashIcon />,
+                            danger: true,
+                            onClick: () => {
+                              removeCollection(subject.id, c.id)
+                              setMenuFor(null)
+                              notify('Recopilación borrada.')
+                            },
+                          },
+                        ]}
+                      />
+                    )}
+                  </AnimatePresence>
+                </div>
               </div>
             ))}
             <AnimatePresence initial={false}>
@@ -478,6 +539,9 @@ export function RamoFiles({
                           onClose={() => setMenuFor(null)}
                           items={[
                             { label: 'Abrir', icon: <FileTextIcon />, onClick: () => { void open(f, false); setMenuFor(null) } },
+                            ...(onOpenFile && viewable(f)
+                              ? [{ label: 'Abrir al lado', icon: <LayoutTwoIcon />, onClick: () => { onOpenFile(f, true); setMenuFor(null) } }]
+                              : []),
                             { label: 'Descargar', icon: <DownloadIcon />, onClick: () => { void open(f, true); setMenuFor(null) } },
                             { label: 'Renombrar', icon: <PencilIcon />, onClick: () => { setDialog({ kind: 'renameFile', file: f }); setMenuFor(null) } },
                             { label: 'Mover a…', icon: <FolderPlusIcon />, onClick: () => { setDialog({ kind: 'move', file: f }); setMenuFor(null) } },
@@ -515,10 +579,28 @@ export function RamoFiles({
         {dialog?.kind === 'confirmFolder' && (
           <ConfirmDelete key="cf" folder={dialog.folder} onCancel={() => setDialog(null)} onConfirm={() => doDialog()} />
         )}
+        {dialog?.kind === 'renameCollection' && (
+          <Prompt key="rc" title="Renombrar recopilación" initial={dialog.col.name} cta="Guardar" onCancel={() => setDialog(null)} onDone={doDialog} />
+        )}
+        {dialog?.kind === 'moveCollection' && (
+          <MoveDialog
+            key="mvc"
+            name={dialog.col.name}
+            current={dialog.col.folderId}
+            folders={folders}
+            onCancel={() => setDialog(null)}
+            onPick={(to) => {
+              updateCollection(subject.id, dialog.col.id, { folderId: to })
+              setDialog(null)
+              notify('Recopilación movida.')
+            }}
+          />
+        )}
         {dialog?.kind === 'move' && (
           <MoveDialog
             key="mv"
-            file={dialog.file}
+            name={dialog.file.name}
+            current={dialog.file.folder_id ?? null}
             folders={folders}
             onCancel={() => setDialog(null)}
             onPick={async (to) => {
@@ -559,7 +641,19 @@ function ConfirmDelete({ folder, onCancel, onConfirm }: { folder: RamoFolder; on
 }
 
 /** Lista plegable de carpetas para elegir el destino de un archivo. */
-function MoveDialog({ file, folders, onCancel, onPick }: { file: RamoFile; folders: RamoFolder[]; onCancel: () => void; onPick: (to: string | null) => void }) {
+function MoveDialog({
+  name,
+  current,
+  folders,
+  onCancel,
+  onPick,
+}: {
+  name: string
+  current: string | null
+  folders: RamoFolder[]
+  onCancel: () => void
+  onPick: (to: string | null) => void
+}) {
   const rows: { id: string | null; name: string; depth: number }[] = [{ id: null, name: 'Raíz del ramo', depth: 0 }]
   const walk = (parentId: string | null, depth: number) => {
     for (const f of childFolders(folders, parentId)) {
@@ -568,7 +662,6 @@ function MoveDialog({ file, folders, onCancel, onPick }: { file: RamoFile; folde
     }
   }
   walk(null, 1)
-  const current = file.folder_id ?? null
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[60] flex items-center justify-center bg-black/30 p-4" onClick={onCancel}>
       <motion.div
@@ -579,7 +672,7 @@ function MoveDialog({ file, folders, onCancel, onPick }: { file: RamoFile; folde
         onClick={(e) => e.stopPropagation()}
         className="flex max-h-[70vh] w-full max-w-sm flex-col rounded-2xl bg-[rgb(var(--card))] p-5 shadow-[0_24px_60px_-24px_rgb(0_0_0/0.4)]"
       >
-        <h3 className="text-[16px] font-semibold text-ink">Mover "{file.name}"</h3>
+        <h3 className="text-[16px] font-semibold text-ink">Mover "{name}"</h3>
         <ul className="mt-3 min-h-0 flex-1 overflow-y-auto">
           {rows.map((r) => (
             <li key={r.id ?? 'root'}>

@@ -1,5 +1,5 @@
 import { makeId } from './format'
-import { DEFAULT_SCALE, type GradeNode, type RamoFolder, type Subject } from './types'
+import { DEFAULT_SCALE, type Collection, type GradeNode, type RamoFolder, type Subject } from './types'
 
 /** ¿El nodo es una carpeta (tiene children)? Si no, es una nota (hoja). */
 export const isFolder = (n: GradeNode): boolean => n.children !== undefined
@@ -148,7 +148,8 @@ export function normalizeSubject(raw: unknown): Subject {
       ? { actualPct: Number(r.optativa.actualPct) || 60, grade: r.optativa.grade ?? null }
       : undefined
   const id: string = r.id ?? makeId()
-  const base = { id, name: r.name || 'Ramo', color, scale, conditions, optativa, folders: normalizeFolders(r.folders, id) }
+  const collections = Array.isArray(r.collections) ? (r.collections as Collection[]) : undefined
+  const base = { id, name: r.name || 'Ramo', color, scale, conditions, optativa, folders: normalizeFolders(r.folders, id), collections }
 
   // Ya es el modelo nuevo.
   if (Array.isArray(r.nodes)) return { ...base, nodes: r.nodes as GradeNode[] }

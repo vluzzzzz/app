@@ -497,3 +497,30 @@ export const FolderPlusIcon = strokeIcon([
   'M12 10.5v5M9.5 13h5',
 ], 1.8)
 export const PinOutlineIcon = strokeIcon(['M9 4h6l-1 5 3 3v1H7v-1l3-3z', 'M12 13v7'], 1.8)
+
+// --- Espacio de trabajo de documentos ---
+export const MinusIcon = strokeIcon(['M5 12h14'], 2.2)
+export const CursorIcon = strokeIcon(['M5.5 3.5 18 10l-5.6 1.9L10 17.5z', 'm12.4 11.9 4.6 4.6'], 1.8)
+export const HandIcon = strokeIcon([
+  'M8 12.5V6.2a1.5 1.5 0 0 1 3 0v5',
+  'M11 11V4.7a1.5 1.5 0 0 1 3 0V11',
+  'M14 11V6.2a1.5 1.5 0 0 1 3 0V14a6.5 6.5 0 0 1-6.5 6.5h-.6a6 6 0 0 1-4.6-2.2L3.6 15.9a1.5 1.5 0 0 1 2.2-2l2.2 2.1',
+], 1.8)
+export const CropIcon = strokeIcon(['M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8', 'M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8', 'M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16', 'M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16', 'M11 4h2M11 20h2M4 11v2M20 11v2'], 1.8)
+export const FullscreenIcon = strokeIcon(['M4 9V4h5', 'M15 4h5v5', 'M20 15v5h-5', 'M9 20H4v-5'], 1.8)
+export const ExitFullscreenIcon = strokeIcon(['M9 4v5H4', 'M20 9h-5V4', 'M15 20v-5h5', 'M4 15h5v5'], 1.8)
+export const MaximizeIcon = strokeIcon(['M14 4h6v6', 'M20 4l-7 7', 'M10 20H4v-6', 'M4 20l7-7'], 1.8)
+export const MinimizeIcon = strokeIcon(['M20 4l-6 6', 'M14 5v5h5', 'M4 20l6-6', 'M10 19v-5H5'], 1.8)
+export const CopyIcon = strokeIcon(['M9 9h10v11H9z', 'M15 9V5.5A1.5 1.5 0 0 0 13.5 4h-8A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H9'], 1.8)
+export const LayoutSingleIcon = strokeIcon(['M4.5 5.5a1 1 0 0 1 1-1h13a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1z'], 1.8)
+export const LayoutTwoIcon = strokeIcon(['M4.5 5.5a1 1 0 0 1 1-1h13a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1z', 'M12 4.5v15'], 1.8)
+export const LayoutColumnsIcon = strokeIcon(['M3.5 5.5h4.5v13H3.5z', 'M9.75 5.5h4.5v13h-4.5z', 'M16 5.5h4.5v13H16z'], 1.8)
+export const PanelLeftIcon = strokeIcon(['M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z', 'M9.5 4v16', 'M6.3 8h1.4M6.3 11h1.4'], 1.8)
+export const UndoIcon = strokeIcon(['M9 14 4 9l5-5', 'M4 9h10.5a5.5 5.5 0 0 1 0 11H11'], 1.8)
+export const RedoIcon = strokeIcon(['m15 14 5-5-5-5', 'M20 9H9.5a5.5 5.5 0 0 0 0 11H13'], 1.8)
+export const HeadingIcon = strokeIcon(['M5 5h10M10 5v14', 'M14 12h6M17 12v7'], 1.9)
+export const TextIcon = strokeIcon(['M5 6h14M5 10.5h14M5 15h9'], 1.9)
+export const PageBreakIcon = strokeIcon(['M6 9V4.5h12V9', 'M6 15v4.5h12V15', 'M3.5 12h2M8 12h2M14 12h2M18.5 12h2'], 1.8)
+export const GripIcon = strokeIcon(['M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01'], 3)
+export const EyeIcon = strokeIcon(['M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z', 'M12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z'], 1.8)
+export const CollectionIcon = strokeIcon(['M6 5a1.5 1.5 0 0 1 1.5-1.5H15l4 4V19a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 6 19z', 'M9 9.5h3.5v3.5H9zM9 16h7M14.5 10h2'], 1.8)

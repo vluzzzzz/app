@@ -47,7 +47,7 @@ export type Route =
   | { name: 'pautas' }
   | { name: 'brods' }
   // Solo PC: el espacio de un ramo (Archivos | Calculadora) y el alta de un ramo.
-  | { name: 'ramo'; id: string; tab?: 'archivos' | 'calculadora'; folder?: string | null; file?: number }
+  | { name: 'ramo'; id: string; tab?: 'archivos' | 'calculadora'; folder?: string | null; file?: number; collection?: string }
   | { name: 'nuevo-ramo' }
 
 const TAB_ROUTES: TabId[] = ['inicio', 'calculadora', 'horario', 'calendario']
@@ -250,6 +250,7 @@ export default function App() {
                   tab={route.tab ?? 'archivos'}
                   folder={route.folder ?? null}
                   file={route.file}
+                  collection={route.collection}
                   navigate={nav}
                 />
               )}

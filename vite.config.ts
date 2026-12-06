@@ -18,6 +18,9 @@ export default defineConfig({
         clientsClaim: true,
         skipWaiting: true,
         cleanupOutdatedCaches: true,
+        // El visor de PDF y la exportación solo se usan en PC y se cargan al
+        // abrir un documento: no se descargan de antemano en el celular.
+        globIgnores: ['**/pdfjs-*.js', '**/pdf-lib-*.js', '**/pdf.worker*'],
       },
       includeAssets: ['logoapp.png'],
       manifest: {
@@ -46,6 +49,11 @@ export default defineConfig({
   build: {
     sourcemap: false,
     minify: 'esbuild',
+    rollupOptions: {
+      output: {
+        manualChunks: { pdfjs: ['pdfjs-dist'], 'pdf-lib': ['pdf-lib'] },
+      },
+    },
   },
   test: {
     environment: 'jsdom',

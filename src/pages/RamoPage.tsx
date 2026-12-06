@@ -9,6 +9,12 @@ import { RamoFiles } from '../features/subjects/RamoFiles'
 import { AddSubjectWizard } from '../features/subjects/AddSubjectWizard'
 import { FolderGlyph, folderRgb } from '../features/subjects/FolderArt'
 import { useSocial } from '../features/social/store'
+import { Workspace } from '../features/workspace/Workspace'
+import { useWorkspace, wsActions } from '../features/workspace/store'
+import { useRamoFiles, viewable } from '../features/workspace/files'
+import { fileKey } from '../features/workspace/pdf'
+import type { RamoFile } from '../lib/files'
+import type { Collection } from '../lib/types'
 import { CalculatorIcon, DotsIcon, FileTextIcon, PinOutlineIcon, TrashIcon } from '../components/ui/Icons'
 
 type Tab = 'archivos' | 'calculadora'
@@ -164,16 +170,43 @@ export function RamoPage({
   tab,
   folder,
   file,
+  collection,
   navigate,
 }: {
   id: string
   tab: Tab
   folder: string | null
   file?: number
+  collection?: string
   navigate: (r: Route) => void
 }) {
   const subject = useAppStore((s) => s.subjects.find((x) => x.id === id))
   const [menuOpen, setMenuOpen] = useState(false)
+  const ws = useWorkspace(id)
+  const { files } = useRamoFiles(id)
+  const act = wsActions(id)
+
+  // Un acceso directo a un archivo o recopilación lo abre en su pestaña.
+  useEffect(() => {
+    if (file === undefined || !files) return
+    const f = files.find((x) => x.id === file)
+    const kind = f && viewable(f)
+    if (f && kind) act.open({ key: fileKey(f.id), kind, name: f.name })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file, !!files])
+  useEffect(() => {
+    const c = collection && subject?.collections?.find((x) => x.id === collection)
+    if (c) act.open({ key: `c${c.id}`, kind: 'collection', name: c.name })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [collection])
+  // Elegir una carpeta en la barra lateral muestra esa carpeta, aunque haya documentos abiertos.
+  const lastFolder = useRef(folder)
+  useEffect(() => {
+    if (lastFolder.current === folder) return
+    lastFolder.current = folder
+    act.focus(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [folder])
 
   if (!subject) {
     return (
@@ -186,7 +219,54 @@ export function RamoPage({
     )
   }
 
-  const setTab = (t: Tab) => navigate({ name: 'ramo', id, tab: t })
+  const setTab = (t: Tab) => navigate({ name: 'ramo', id, tab: t, folder })
+  const openFileTab = (f: RamoFile, beside = false) => {
+    const kind = viewable(f)
+    if (kind) act.open({ key: fileKey(f.id), kind, name: f.name }, { beside })
+  }
+  const openCollectionTab = (c: Collection, beside = false) => act.open({ key: `c${c.id}`, kind: 'collection', name: c.name }, { beside })
+
+  const ramoMenu = (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setMenuOpen((v) => !v)}
+        aria-label="Opciones del ramo"
+        aria-expanded={menuOpen}
+        className="flex h-9 w-9 items-center justify-center rounded-lg text-ink/50 transition-colors hover:bg-ink/[0.05] hover:text-ink"
+      >
+        <DotsIcon className="h-5 w-5" />
+      </button>
+      <AnimatePresence>{menuOpen && <RamoMenu subjectId={id} onClose={() => setMenuOpen(false)} navigate={navigate} />}</AnimatePresence>
+    </div>
+  )
+
+  // Con documentos abiertos, el ramo pasa a ser un espacio de trabajo con pestañas.
+  if (ws.tabs.length > 0) {
+    return (
+      <div className="flex h-full flex-col px-5 pt-2">
+        <Workspace
+          subject={subject}
+          view={tab}
+          folderId={folder}
+          onShowFiles={() => tab !== 'archivos' && navigate({ name: 'ramo', id, tab: 'archivos', folder })}
+          onShowCalculator={() => setTab('calculadora')}
+          home={(open) => (
+            <RamoFiles
+              subject={subject}
+              folderId={folder}
+              navigate={navigate}
+              highlightFile={file}
+              onOpenFile={open.file}
+              onOpenCollection={open.collection}
+              toolbarEnd={ramoMenu}
+            />
+          )}
+          calculator={<SubjectCalculator subjectId={id} />}
+        />
+      </div>
+    )
+  }
 
   return (
     <div className="flex h-full flex-col px-8 pt-6">
@@ -195,18 +275,7 @@ export function RamoPage({
         <div className="flex items-center gap-3">
           <FolderGlyph rgb={folderRgb(subject.color)} className="h-7 w-7" />
           <h1 className="min-w-0 flex-1 truncate text-[24px] font-semibold tracking-[-0.02em] text-ink">{subject.name}</h1>
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setMenuOpen((v) => !v)}
-              aria-label="Opciones del ramo"
-              aria-expanded={menuOpen}
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-ink/50 transition-colors hover:bg-ink/[0.05] hover:text-ink"
-            >
-              <DotsIcon className="h-5 w-5" />
-            </button>
-            <AnimatePresence>{menuOpen && <RamoMenu subjectId={id} onClose={() => setMenuOpen(false)} navigate={navigate} />}</AnimatePresence>
-          </div>
+          {ramoMenu}
         </div>
 
         {/* Pestañas */}
@@ -218,7 +287,14 @@ export function RamoPage({
         {/* Contenido */}
         <div className="min-h-0 flex-1 pt-5">
           {tab === 'archivos' ? (
-            <RamoFiles subject={subject} folderId={folder} navigate={navigate} highlightFile={file} />
+            <RamoFiles
+              subject={subject}
+              folderId={folder}
+              navigate={navigate}
+              highlightFile={file}
+              onOpenFile={openFileTab}
+              onOpenCollection={openCollectionTab}
+            />
           ) : (
             <div className="h-full overflow-y-auto pb-8 [scrollbar-width:thin]">
               <SubjectCalculator subjectId={id} />
