@@ -88,6 +88,7 @@ const MESSAGES: Record<string, string> = {
   SIN_ESPACIO: 'No te queda espacio. Borra archivos que ya no uses para subir más.',
   FALTA_MIGRACION: 'Falta aplicar la actualización de carpetas en Supabase (SQL 003_carpetas.sql).',
   FALTA_BUCKET: 'Falta crear el espacio de archivos de los ramos en Supabase (SQL 002_archivos_ramos.sql).',
+  ACCION: 'La función social está desactualizada y no reconoce esta acción. Vuelve a desplegarla en Supabase.',
 }
 
 /** Texto para mostrarle al usuario a partir de un error. */
