@@ -99,9 +99,21 @@ export function DropMenu({
 }
 
 /** Separador arrastrable entre dos paneles (cambia el ancho del de la izquierda). */
-export function Resizer({ onDrag, onEnd, label }: { onDrag: (dx: number) => void; onEnd?: () => void; label: string }) {
+export function Resizer({
+  onDrag,
+  onEnd,
+  onReset,
+  label,
+}: {
+  onDrag: (dx: number) => void
+  onEnd?: () => void
+  /** Doble clic: vuelve al tamaño de partida. */
+  onReset?: () => void
+  label: string
+}) {
   return (
     <div
+      onDoubleClick={onReset}
       role="separator"
       aria-orientation="vertical"
       aria-label={label}

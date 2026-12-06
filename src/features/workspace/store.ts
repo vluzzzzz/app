@@ -33,6 +33,8 @@ export type Workspace = {
   panes: string[]
   /** Ancho en px de cada panel (el último ocupa lo que sobra). */
   widths: Record<string, number>
+  /** Con dos documentos: parte del ancho que ocupa el de la izquierda (0,5 = mitad y mitad). */
+  split: number
   /** Panel maximizado temporalmente dentro de la vista de columnas. */
   maximized: string | null
   explorer: boolean
@@ -45,6 +47,7 @@ const EMPTY: Workspace = {
   layout: 'single',
   panes: [],
   widths: {},
+  split: 0.5,
   maximized: null,
   explorer: false,
   explorerWidth: 280,
@@ -156,7 +159,7 @@ export function wsActions(subjectId: string) {
         const first = w.active ?? docs[0]
         if (mode === 'two') {
           const second = w.panes.find((k) => k !== first && docs.includes(k)) ?? docs.find((k) => k !== first)!
-          return { layout: 'columns', panes: [first, second], active: first, maximized: null, widths: {} }
+          return { layout: 'columns', panes: [first, second], active: first, maximized: null, split: 0.5 }
         }
         return { layout: 'columns', panes: docs, active: first, maximized: null }
       }),
@@ -171,6 +174,7 @@ export function wsActions(subjectId: string) {
         }
       }),
     setWidth: (key: string, px: number) => update((w) => ({ widths: { ...w.widths, [key]: Math.round(px) } })),
+    setSplit: (f: number) => update(() => ({ split: Math.round(Math.min(0.8, Math.max(0.2, f)) * 1000) / 1000 })),
     maximize: (key: string | null) => update(() => ({ maximized: key, ...(key ? { active: key } : {}) })),
     toggleExplorer: () => update((w) => ({ explorer: !w.explorer })),
     setExplorerWidth: (px: number) => update(() => ({ explorerWidth: Math.round(Math.min(440, Math.max(220, px))) })),

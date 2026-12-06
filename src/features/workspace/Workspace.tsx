@@ -432,12 +432,12 @@ export function Workspace({
     }
   }, [showingDocs, ws.layout, ws.panes.length, ws.maximized])
 
-  // En columnas, el panel activo se trae a la vista.
+  // En columnas, el panel activo se trae a la vista (con dos, ambos ya se ven completos).
   useEffect(() => {
-    if (ws.layout !== 'columns' || !ws.active) return
+    if (ws.layout !== 'columns' || !ws.active || ws.panes.length <= 2) return
     const el = panesRef.current?.querySelector<HTMLElement>(`[data-pane="${ws.active}"]`)
     el?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
-  }, [ws.active, ws.layout])
+  }, [ws.active, ws.layout, ws.panes.length])
 
   // Pestaña activa visible en la barra.
   useEffect(() => {
@@ -489,6 +489,7 @@ export function Workspace({
   const panes = ws.panes.map((k) => ws.tabs.find((t) => t.key === k)).filter((t): t is WsTab => !!t)
   const activeTab = ws.tabs.find((t) => t.key === ws.active) ?? null
   const columns = ws.layout === 'columns' && panes.length > 1 && !ws.maximized
+  const twoUp = columns && panes.length === 2
   const maximizedTab = ws.layout === 'columns' && ws.maximized ? (ws.tabs.find((t) => t.key === ws.maximized) ?? null) : null
 
   const fixedTab = (on: boolean, onClick: () => void, icon: ReactNode, label: string) => (
@@ -614,19 +615,27 @@ export function Workspace({
             <div className="relative min-w-0 flex-1">
               {columns ? (
                 <>
-                  <div ref={panesRef} className="flex h-full overflow-x-auto [scrollbar-width:thin]">
+                  <div ref={panesRef} className={`flex h-full ${twoUp ? '' : 'overflow-x-auto [scrollbar-width:thin]'}`}>
                     {panes.map((t, i) => {
                       const last = i === panes.length - 1
                       const w = ws.widths[t.key] ?? defaultW
                       const isActive = ws.active === t.key
+                      // Dos documentos se reparten el ancho (mitad y mitad al partir); con más, columnas que se desplazan.
+                      const style = twoUp
+                        ? i === 0
+                          ? { width: `calc(${ws.split * 100}% - 4px)` }
+                          : { flex: '1 1 0%', minWidth: 0 }
+                        : last
+                          ? { flex: '1 0 auto', minWidth: Math.min(w, defaultW) }
+                          : { width: w }
                       return (
                         <motion.div
                           key={t.key}
                           initial={{ opacity: 0, scale: 0.96, x: 24 }}
                           animate={{ opacity: 1, scale: 1, x: 0 }}
                           transition={{ default: SPRING.panel, opacity: { duration: 0.2 } }}
-                          className="flex h-full shrink-0"
-                          style={last ? { flex: '1 0 auto', minWidth: Math.min(w, defaultW) } : { width: w }}
+                          className={`flex h-full ${twoUp && last ? 'min-w-0' : 'shrink-0'}`}
+                          style={style}
                         >
                           <section
                             data-pane={t.key}
@@ -652,14 +661,19 @@ export function Workspace({
                           {!last && (
                             <Resizer
                               label="Cambiar ancho del panel"
-                              onDrag={(dx) => act.setWidth(t.key, Math.max(300, (useWorkspaceStore.getState().spaces[sid]?.widths[t.key] ?? defaultW) + dx))}
+                              onDrag={(dx) => {
+                                const cur = useWorkspaceStore.getState().spaces[sid]
+                                if (twoUp) act.setSplit((cur?.split ?? 0.5) + dx / (panesRef.current?.clientWidth || 1))
+                                else act.setWidth(t.key, Math.max(300, (cur?.widths[t.key] ?? defaultW) + dx))
+                              }}
+                              onReset={() => (twoUp ? act.setSplit(0.5) : act.setWidth(t.key, defaultW))}
                             />
                           )}
                         </motion.div>
                       )
                     })}
                   </div>
-                  {overflow.left && (
+                  {!twoUp && overflow.left && (
                     <button
                       type="button"
                       aria-label="Ver paneles de la izquierda"
@@ -669,7 +683,7 @@ export function Workspace({
                       <ChevronLeft className="h-4 w-4" />
                     </button>
                   )}
-                  {overflow.right && (
+                  {!twoUp && overflow.right && (
                     <button
                       type="button"
                       aria-label="Ver paneles de la derecha"
