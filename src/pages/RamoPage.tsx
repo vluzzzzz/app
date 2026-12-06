@@ -9,6 +9,7 @@ import { RamoFiles } from '../features/subjects/RamoFiles'
 import { AddSubjectWizard } from '../features/subjects/AddSubjectWizard'
 import { FolderGlyph, folderRgb } from '../features/subjects/FolderArt'
 import { useSocial } from '../features/social/store'
+import { FloatingMenu } from '../components/ui/Floating'
 import { Workspace } from '../features/workspace/Workspace'
 import { useWorkspace, wsActions } from '../features/workspace/store'
 import { useRamoFiles, viewable } from '../features/workspace/files'
@@ -39,34 +40,12 @@ function RamoMenu({ subjectId, onClose, navigate }: { subjectId: string; onClose
   const addShortcut = useAppStore((s) => s.addShortcut)
   const notify = useSocial((s) => s.notify)
   const [view, setView] = useState<'menu' | 'color' | 'confirm'>('menu')
-  const ref = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const onDown = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) onClose()
-    }
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('mousedown', onDown)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('mousedown', onDown)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [onClose])
 
   if (!subject) return null
   const item = 'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13.5px] transition-colors hover:bg-ink/[0.05] [&>svg]:h-4 [&>svg]:w-4'
 
   return (
-    <motion.div
-      ref={ref}
-      initial={{ opacity: 0, scale: 0.96, y: -4 }}
-      animate={{ opacity: 1, scale: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.96, y: -4, transition: { duration: 0.1 } }}
-      transition={{ duration: 0.14 }}
-      style={{ transformOrigin: 'top right' }}
-      className="absolute right-0 top-full z-30 mt-1 w-56 overflow-hidden rounded-xl border border-ink/[0.08] bg-[rgb(var(--card))] p-1 shadow-[0_12px_32px_-12px_rgb(0_0_0/0.3)]"
-    >
+    <FloatingMenu onClose={onClose} width={224}>
       {view === 'menu' && (
         <>
           <button
@@ -134,14 +113,14 @@ function RamoMenu({ subjectId, onClose, navigate }: { subjectId: string; onClose
                 onClose()
                 navigate({ name: 'inicio' })
               }}
-              className="h-8 flex-1 rounded-lg bg-rose-500 text-[13px] font-semibold text-white"
+              className="raised h-8 flex-1 rounded-lg bg-rose-500 text-[13px] font-semibold text-white"
             >
               Eliminar
             </button>
           </div>
         </div>
       )}
-    </motion.div>
+    </FloatingMenu>
   )
 }
 
@@ -212,7 +191,7 @@ export function RamoPage({
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
         <p className="text-[15px] text-ink/55">Este ramo ya no existe.</p>
-        <button type="button" onClick={() => navigate({ name: 'inicio' })} className="rounded-lg bg-ink px-4 py-2 text-[14px] font-semibold text-surface">
+        <button type="button" onClick={() => navigate({ name: 'inicio' })} className="raised rounded-lg bg-ink px-4 py-2 text-[14px] font-semibold text-surface">
           Volver al inicio
         </button>
       </div>

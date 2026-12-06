@@ -21,6 +21,8 @@ import {
 import { useRamoFiles, viewable } from '../workspace/files'
 import { fileSize } from '../social/ui'
 import { useSocial } from '../social/store'
+import { FloatingMenu, GrowIn, GrowModal, itemIn } from '../../components/ui/Floating'
+import { revealRow } from '../../components/ui/Reveal'
 import { FolderArt, folderRgb } from './FolderArt'
 import {
   ChevronRight,
@@ -44,47 +46,30 @@ const fmtDate = (iso: string) => {
 }
 const childFolders = (folders: RamoFolder[], parentId: string | null) => folders.filter((f) => f.parentId === parentId)
 
-/** Menú contextual sencillo anclado a un botón "...". */
+/** Menú contextual de un botón "...": sale del botón y no lo corta la tabla. */
 function Menu({ items, onClose }: { items: { label: string; icon: ReactNode; danger?: boolean; onClick: () => void }[]; onClose: () => void }) {
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const onDown = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) onClose()
-    }
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('mousedown', onDown)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('mousedown', onDown)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [onClose])
   return (
-    <motion.div
-      ref={ref}
-      initial={{ opacity: 0, scale: 0.96, y: -4 }}
-      animate={{ opacity: 1, scale: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.96, y: -4, transition: { duration: 0.1 } }}
-      transition={{ duration: 0.14 }}
-      style={{ transformOrigin: 'top right' }}
-      className="absolute right-0 top-full z-30 mt-1 w-48 overflow-hidden rounded-xl border border-ink/[0.08] bg-[rgb(var(--card))] p-1 shadow-[0_12px_32px_-12px_rgb(0_0_0/0.3)]"
-    >
+    <FloatingMenu onClose={onClose} width={200}>
       {items.map((it) => (
-        <button
+        <motion.button
           key={it.label}
+          variants={itemIn}
           type="button"
+          role="menuitem"
           onClick={it.onClick}
-          className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13.5px] transition-colors hover:bg-ink/[0.05] ${
+          className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[13.5px] transition-colors hover:bg-ink/[0.05] ${
             it.danger ? 'text-rose-600 dark:text-rose-400' : 'text-ink'
           } [&>svg]:h-4 [&>svg]:w-4`}
         >
           {it.icon}
           {it.label}
-        </button>
+        </motion.button>
       ))}
-    </motion.div>
+    </FloatingMenu>
   )
 }
+
+const stagger = { animate: { transition: { staggerChildren: 0.03, delayChildren: 0.05 } } }
 
 /** Diálogo de una línea de texto (nueva carpeta / renombrar). */
 function Prompt({ title, initial, cta, onCancel, onDone }: { title: string; initial: string; cta: string; onCancel: () => void; onDone: (v: string) => void }) {
@@ -99,15 +84,8 @@ function Prompt({ title, initial, cta, onCancel, onDone }: { title: string; init
     if (v) onDone(v)
   }
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[60] flex items-center justify-center bg-black/30 p-4" onClick={onCancel}>
-      <motion.div
-        initial={{ opacity: 0, y: 12, scale: 0.98 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: 12, scale: 0.98 }}
-        transition={SPRING.panel}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-2xl bg-[rgb(var(--card))] p-5 shadow-[0_24px_60px_-24px_rgb(0_0_0/0.4)]"
-      >
+    <GrowModal onClose={onCancel} label={title}>
+      <div className="p-5">
         <h3 className="text-[16px] font-semibold text-ink">{title}</h3>
         <input
           ref={ref}
@@ -122,12 +100,12 @@ function Prompt({ title, initial, cta, onCancel, onDone }: { title: string; init
           <button type="button" onClick={onCancel} className="h-9 rounded-lg px-3.5 text-[14px] font-medium text-ink/60 hover:bg-ink/[0.05]">
             Cancelar
           </button>
-          <button type="button" onClick={submit} disabled={!value.trim()} className="h-9 rounded-lg bg-ink px-3.5 text-[14px] font-semibold text-surface disabled:opacity-40">
+          <button type="button" onClick={submit} disabled={!value.trim()} className="raised h-9 rounded-lg bg-ink px-3.5 text-[14px] font-semibold text-surface disabled:opacity-40">
             {cta}
           </button>
         </div>
-      </motion.div>
-    </motion.div>
+      </div>
+    </GrowModal>
   )
 }
 
@@ -326,7 +304,7 @@ export function RamoFiles({
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-ink px-3.5 text-[13.5px] font-semibold text-surface"
+          className="raised flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-ink px-3.5 text-[13.5px] font-semibold text-surface"
         >
           <UploadIcon className="h-[18px] w-[18px]" /> Subir archivo
         </button>
@@ -334,25 +312,27 @@ export function RamoFiles({
       </div>
 
       <div className="mt-5 min-h-0 flex-1 overflow-y-auto pb-6 [scrollbar-width:thin]">
+        <GrowIn key={folderId ?? 'root'}>
         {/* Carpetas */}
         {shownFolders.length > 0 && (
           <>
             <h3 className="mb-3 text-[13px] font-semibold text-ink/45">Carpetas</h3>
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
+            <motion.div initial="initial" animate="animate" variants={stagger} className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
               {shownFolders.map((f) => (
-                <div key={f.id} className="group relative">
-                  <button
+                <motion.div key={f.id} variants={revealRow} className="group relative">
+                  <motion.button
                     type="button"
-                    onDoubleClick={() => navigate({ name: 'ramo', id: subject.id, tab: 'archivos', folder: f.id })}
+                    whileTap={{ scale: 0.95 }}
+                    transition={SPRING.press}
                     onClick={() => navigate({ name: 'ramo', id: subject.id, tab: 'archivos', folder: f.id })}
                     className="flex w-full flex-col items-center rounded-xl p-3 text-center outline-none transition-colors hover:bg-ink/[0.04] focus-visible:bg-ink/[0.05]"
                   >
-                    <span className="w-[76px]">
+                    <span className="w-[76px] transition-transform duration-300 ease-out group-hover:-translate-y-0.5">
                       <FolderArt rgb={folderRgb(subject.color)} sheets={Math.min(2, countIn(f.id))} />
                     </span>
                     <span className="mt-1.5 line-clamp-1 w-full text-[13.5px] font-medium text-ink">{f.name}</span>
                     <span className="text-[12px] text-ink/45">{countIn(f.id)} {countIn(f.id) === 1 ? 'archivo' : 'archivos'}</span>
-                  </button>
+                  </motion.button>
                   <div className="absolute right-1.5 top-1.5">
                     <button
                       type="button"
@@ -399,9 +379,9 @@ export function RamoFiles({
                       )}
                     </AnimatePresence>
                   </div>
-                </div>
+                </motion.div>
               ))}
-            </div>
+            </motion.div>
           </>
         )}
 
@@ -424,7 +404,7 @@ export function RamoFiles({
             {q ? `Nada coincide con "${query.trim()}".` : 'Esta carpeta está vacía. Arrastra archivos aquí o usa "Subir archivo".'}
           </div>
         ) : (
-          <div className="overflow-hidden rounded-xl border border-ink/[0.07]">
+          <motion.div initial="initial" animate="animate" variants={stagger} className="overflow-hidden rounded-xl border border-ink/[0.07]">
             <div className="grid grid-cols-[minmax(0,1fr)_170px_110px_40px] items-center bg-ink/[0.025] px-3 py-2 text-[12.5px] font-medium text-ink/45">
               <span>Nombre</span>
               <span>Modificado</span>
@@ -443,7 +423,8 @@ export function RamoFiles({
               </div>
             ))}
             {shownCollections.map((c) => (
-              <div
+              <motion.div
+                variants={revealRow}
                 key={c.id}
                 className="group grid grid-cols-[minmax(0,1fr)_170px_110px_40px] items-center border-t border-ink/[0.06] px-3 text-[14px] transition-colors hover:bg-ink/[0.025]"
                 style={{ height: 48 }}
@@ -500,17 +481,15 @@ export function RamoFiles({
                     )}
                   </AnimatePresence>
                 </div>
-              </div>
+              </motion.div>
             ))}
-            <AnimatePresence initial={false}>
+            <AnimatePresence>
               {shownFiles.map((f) => (
                 <motion.div
                   key={f.id}
                   layout
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0, height: 0 }}
-                  transition={SPRING.soft}
+                  variants={revealRow}
+                  exit={{ opacity: 0, height: 0, transition: SPRING.soft }}
                   className={`group grid grid-cols-[minmax(0,1fr)_170px_110px_40px] items-center border-t border-ink/[0.06] px-3 text-[14px] transition-colors hover:bg-ink/[0.025] ${
                     f.id === highlightFile ? 'bg-ink/[0.04]' : ''
                   }`}
@@ -563,13 +542,14 @@ export function RamoFiles({
                 </motion.div>
               ))}
             </AnimatePresence>
-          </div>
+          </motion.div>
         )}
         {summary && (
           <p className="mt-3 text-[12px] text-ink/40">
             {fileSize(summary.used) || '0 KB'} de {fileSize(summary.quota)} usados en tus ramos.
           </p>
         )}
+        </GrowIn>
       </div>
 
       <AnimatePresence>
@@ -616,27 +596,20 @@ export function RamoFiles({
 
 function ConfirmDelete({ folder, onCancel, onConfirm }: { folder: RamoFolder; onCancel: () => void; onConfirm: () => void }) {
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[60] flex items-center justify-center bg-black/30 p-4" onClick={onCancel}>
-      <motion.div
-        initial={{ opacity: 0, y: 12, scale: 0.98 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: 12, scale: 0.98 }}
-        transition={SPRING.panel}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-2xl bg-[rgb(var(--card))] p-5 shadow-[0_24px_60px_-24px_rgb(0_0_0/0.4)]"
-      >
+    <GrowModal onClose={onCancel} label={`Borrar ${folder.name}`}>
+      <div className="p-5">
         <h3 className="text-[16px] font-semibold text-ink">Borrar "{folder.name}"</h3>
         <p className="mt-2 text-[13.5px] leading-snug text-ink/55">Los archivos de esta carpeta pasan a la carpeta de arriba, no se borran.</p>
         <div className="mt-4 flex justify-end gap-2">
           <button type="button" onClick={onCancel} className="h-9 rounded-lg px-3.5 text-[14px] font-medium text-ink/60 hover:bg-ink/[0.05]">
             Cancelar
           </button>
-          <button type="button" onClick={onConfirm} className="h-9 rounded-lg bg-rose-500 px-3.5 text-[14px] font-semibold text-white">
+          <button type="button" onClick={onConfirm} className="raised h-9 rounded-lg bg-rose-500 px-3.5 text-[14px] font-semibold text-white">
             Borrar
           </button>
         </div>
-      </motion.div>
-    </motion.div>
+      </div>
+    </GrowModal>
   )
 }
 
@@ -663,15 +636,8 @@ function MoveDialog({
   }
   walk(null, 1)
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[60] flex items-center justify-center bg-black/30 p-4" onClick={onCancel}>
-      <motion.div
-        initial={{ opacity: 0, y: 12, scale: 0.98 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: 12, scale: 0.98 }}
-        transition={SPRING.panel}
-        onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[70vh] w-full max-w-sm flex-col rounded-2xl bg-[rgb(var(--card))] p-5 shadow-[0_24px_60px_-24px_rgb(0_0_0/0.4)]"
-      >
+    <GrowModal onClose={onCancel} label={`Mover ${name}`}>
+      <div className="flex max-h-[70vh] flex-col p-5">
         <h3 className="text-[16px] font-semibold text-ink">Mover "{name}"</h3>
         <ul className="mt-3 min-h-0 flex-1 overflow-y-auto">
           {rows.map((r) => (
@@ -693,7 +659,7 @@ function MoveDialog({
         <button type="button" onClick={onCancel} className="mt-3 h-9 self-end rounded-lg px-3.5 text-[14px] font-medium text-ink/60 hover:bg-ink/[0.05]">
           <CloseIcon className="mr-1 inline h-3.5 w-3.5" /> Cerrar
         </button>
-      </motion.div>
-    </motion.div>
+      </div>
+    </GrowModal>
   )
 }

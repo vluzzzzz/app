@@ -48,3 +48,27 @@ export function accentLightRgb(id: string, amount = 0.55): string {
   const mix = (c: number) => Math.round(c + (255 - c) * amount)
   return `${mix(r)} ${mix(g)} ${mix(b)}`
 }
+
+/** Colores del marco oscuro de PC (barra lateral con el contenido claro). */
+export const CHROME_COLORS: AccentTheme[] = [
+  { id: 'black', label: 'Negro', rgb: '22 22 24' },
+  { id: 'graphite', label: 'Grafito', rgb: '52 52 58' },
+  { id: 'navy', label: 'Azul noche', rgb: '24 36 66' },
+  { id: 'forest', label: 'Bosque', rgb: '22 52 40' },
+  { id: 'wine', label: 'Vino', rgb: '72 24 38' },
+  { id: 'plum', label: 'Ciruela', rgb: '52 30 76' },
+  { id: 'cocoa', label: 'Cacao', rgb: '60 42 32' },
+]
+
+export function chromeRgb(id: string): string {
+  return (CHROME_COLORS.find((c) => c.id === id) ?? CHROME_COLORS[0]).rgb
+}
+
+/** Mezcla un "r g b" hacia blanco (para superficies sobre el marco). */
+export function lighten(rgb: string, amount: number): string {
+  return rgb
+    .split(' ')
+    .map(Number)
+    .map((c) => Math.round(c + (255 - c) * amount))
+    .join(' ')
+}

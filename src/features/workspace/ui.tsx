@@ -1,5 +1,6 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { motion } from 'framer-motion'
+import { FloatingMenu, itemIn } from '../../components/ui/Floating'
 
 /** Botón de herramienta de 32 px: ícono solo, con nombre en el tooltip. */
 export function Tool({
@@ -41,60 +42,41 @@ export type MenuItem =
   | { divider: true }
   | { heading: string }
 
-/** Menú flotante anclado a su contenedor (relative). Se cierra con clic afuera o Esc. */
+const WIDTHS: Record<string, number> = { 'w-48': 192, 'w-52': 208, 'w-56': 224, 'w-64': 256 }
+
+/**
+ * Menú de opciones: sale del botón que lo abrió (ver FloatingMenu) y nunca
+ * queda cortado por el panel donde está el botón.
+ */
 export function DropMenu({
   items,
   onClose,
   align = 'right',
-  up = false,
   width = 'w-56',
   at,
 }: {
   items: MenuItem[]
   onClose: () => void
   align?: 'left' | 'right' | 'center'
+  /** Ya no hace falta: el menú elige solo si abre hacia arriba o hacia abajo. */
   up?: boolean
   width?: string
   /** Posición fija en pantalla (menú contextual en el puntero). */
   at?: { x: number; y: number }
 }) {
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const onDown = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) onClose()
-    }
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    // En el siguiente cuadro: el clic que abrió el menú no lo cierra.
-    const t = setTimeout(() => window.addEventListener('pointerdown', onDown), 0)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      clearTimeout(t)
-      window.removeEventListener('pointerdown', onDown)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [onClose])
-  const pos = align === 'right' ? 'right-0' : align === 'left' ? 'left-0' : 'left-1/2 -translate-x-1/2'
   return (
-    <motion.div
-      ref={ref}
-      role="menu"
-      initial={{ opacity: 0, y: up ? 4 : -4 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, transition: { duration: 0.08 } }}
-      transition={{ duration: 0.12 }}
-      style={at ? { left: Math.min(at.x, window.innerWidth - 230), top: at.y + 4 } : undefined}
-      className={`${at ? 'fixed' : `absolute ${pos} ${up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'}`} z-50 ${width} overflow-hidden rounded-lg border border-ink/[0.09] bg-[rgb(var(--card))] p-1 shadow-[0_10px_30px_-10px_rgb(0_0_0/0.28)]`}
-    >
+    <FloatingMenu onClose={onClose} align={align} width={WIDTHS[width] ?? 224} at={at}>
       {items.map((it, i) =>
         'divider' in it ? (
           <div key={i} className="my-1 h-px bg-ink/[0.07]" />
         ) : 'heading' in it ? (
-          <p key={i} className="px-2.5 pb-1 pt-1.5 text-[11.5px] font-medium text-ink/45">
+          <motion.p key={i} variants={itemIn} className="px-2.5 pb-1 pt-1.5 text-[11.5px] font-medium text-ink/45">
             {it.heading}
-          </p>
+          </motion.p>
         ) : (
-          <button
+          <motion.button
             key={i}
+            variants={itemIn}
             type="button"
             role="menuitem"
             onClick={() => {
@@ -109,10 +91,10 @@ export function DropMenu({
             <span className="min-w-0 flex-1 truncate">{it.label}</span>
             {it.hint && <span className="text-[12px] text-ink/40">{it.hint}</span>}
             {it.checked && <span className="h-1.5 w-1.5 rounded-full bg-ink" />}
-          </button>
+          </motion.button>
         ),
       )}
-    </motion.div>
+    </FloatingMenu>
   )
 }
 

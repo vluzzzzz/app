@@ -62,6 +62,29 @@ function useStoredSet(key: string, initial: string[] = []) {
   return [set, toggle] as const
 }
 
+const INDENT = 16
+
+/**
+ * Fila hija dentro del árbol, con la línea guía que la une a su carpeta madre
+ * (baja desde la flechita de la madre y dobla con una curva hacia la fila).
+ */
+function Branch({ depth, last, lead, children }: { depth: number; last: boolean; lead: boolean; children: ReactNode }) {
+  const x = 6 + (depth - 1) * INDENT + 8
+  // Hasta la flechita de la fila, o hasta su ícono si no tiene flechita.
+  const reach = lead ? 6 : 22
+  return (
+    <motion.div variants={revealRow} className="relative">
+      {!last && <span aria-hidden className="pointer-events-none absolute -bottom-px top-0 w-px bg-ink/[0.13]" style={{ left: x }} />}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute rounded-bl-[7px] border-b border-l border-ink/[0.13]"
+        style={{ left: x, top: last ? 0 : 9, height: last ? 16 : 7, width: reach }}
+      />
+      {children}
+    </motion.div>
+  )
+}
+
 /** Fila de la barra: ícono + texto, con su estado activo. */
 function Row({
   icon,
@@ -89,7 +112,7 @@ function Row({
       className={`group relative flex h-8 items-center rounded-lg text-[13.5px] transition-colors ${
         active ? 'bg-ink/[0.075] font-medium text-ink' : 'text-ink/70 hover:bg-ink/[0.045] hover:text-ink'
       }`}
-      style={collapsed ? undefined : { paddingLeft: 6 + depth * 14 }}
+      style={collapsed ? undefined : { paddingLeft: 6 + depth * INDENT }}
     >
       {!collapsed && <span className="flex w-4 shrink-0 items-center justify-center">{lead}</span>}
       <button
@@ -189,12 +212,14 @@ function FolderBranch({
   const folders = s.folders ?? []
   return (
     <>
-      {childrenOf(folders, parentId).map((f) => {
+      {childrenOf(folders, parentId).map((f, i, all) => {
         const kids = childrenOf(folders, f.id).length > 0
         const isOpen = open.has(f.id)
         const active = route.name === 'ramo' && route.id === s.id && route.tab !== 'calculadora' && route.folder === f.id
+        // En la raíz del ramo, la Calculadora va después: ninguna carpeta es la última rama.
+        const last = parentId !== null && i === all.length - 1
         return (
-          <motion.div key={f.id} variants={revealRow}>
+          <Branch key={f.id} depth={depth} last={last} lead={kids}>
             <Row
               depth={depth}
               icon={<FolderOutlineIcon />}
@@ -212,7 +237,7 @@ function FolderBranch({
                 <FolderBranch s={s} parentId={f.id} depth={depth + 1} route={route} open={open} toggle={toggle} navigate={navigate} />
               </Reveal>
             )}
-          </motion.div>
+          </Branch>
         )
       })}
     </>
@@ -328,7 +353,7 @@ export function Sidebar({
 
   return (
     <aside
-      className={`flex h-full shrink-0 flex-col border-r border-ink/[0.06] bg-ink/[0.022] transition-[width] duration-200 ${
+      className={`app-chrome flex h-full shrink-0 flex-col text-ink transition-[width] duration-200 ${
         collapsed ? 'w-[64px]' : 'w-[264px]'
       }`}
     >
@@ -370,8 +395,8 @@ export function Sidebar({
           />
           {!collapsed && (
             <Reveal open={communityOpen}>
-              {COMMUNITY.map((c) => (
-                <motion.div key={c.id} variants={revealRow}>
+              {COMMUNITY.map((c, i) => (
+                <Branch key={c.id} depth={1} last={i === COMMUNITY.length - 1} lead={false}>
                   <Row
                     depth={1}
                     icon={<span className="h-1.5 w-1.5 rounded-full bg-current" />}
@@ -386,7 +411,7 @@ export function Sidebar({
                     }
                     onClick={() => navigate({ name: c.id })}
                   />
-                </motion.div>
+                </Branch>
               ))}
             </Reveal>
           )}
@@ -508,13 +533,15 @@ export function Sidebar({
                       />
                       <Reveal open={isOpen}>
                         <FolderBranch s={s} parentId={null} depth={1} route={route} open={openSet} toggle={toggleOpen} navigate={navigate} />
-                        <Row
-                          depth={1}
-                          icon={<CalculatorIcon />}
-                          label="Calculadora"
-                          active={ramoId === s.id && route.name === 'ramo' && route.tab === 'calculadora'}
-                          onClick={() => navigate({ name: 'ramo', id: s.id, tab: 'calculadora' })}
-                        />
+                        <Branch depth={1} last lead={false}>
+                          <Row
+                            depth={1}
+                            icon={<CalculatorIcon />}
+                            label="Calculadora"
+                            active={ramoId === s.id && route.name === 'ramo' && route.tab === 'calculadora'}
+                            onClick={() => navigate({ name: 'ramo', id: s.id, tab: 'calculadora' })}
+                          />
+                        </Branch>
                       </Reveal>
                     </motion.div>
                   )

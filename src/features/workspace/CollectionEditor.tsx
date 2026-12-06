@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { AnimatePresence, Reorder, motion, useDragControls } from 'framer-motion'
+import { AnimatePresence, Reorder, useDragControls } from 'framer-motion'
 import type { ClipBlock, Collection, CollectionBlock, Subject } from '../../lib/types'
 import { makeId } from '../../lib/format'
 import { uploadFile } from '../../lib/files'
@@ -10,6 +10,7 @@ import { canRedo, canUndo, checkpoint, editBlocks, exportCollection, redo, undo 
 import { PdfViewer } from './PdfViewer'
 import { fileKey, forget, loadPdf, putBytes, renderRegion, saveBytes } from './pdf'
 import { DropMenu, Sep, Tool, type MenuItem } from './ui'
+import { GrowModal } from '../../components/ui/Floating'
 import {
   ChevronDown,
   CloseIcon,
@@ -246,21 +247,9 @@ function Preview({ col, onClose }: { col: Collection; onClose: () => void }) {
     // Solo al abrir: la vista previa muestra cómo estaba en ese momento.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[70] flex items-center justify-center bg-black/35 p-8" onClick={onClose}>
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: 10 }}
-        transition={{ duration: 0.18 }}
-        onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full max-w-[900px] flex-col overflow-hidden rounded-xl border border-ink/[0.1] bg-[rgb(var(--card))] shadow-[0_30px_80px_-30px_rgb(0_0_0/0.5)]"
-      >
+    <GrowModal onClose={onClose} label={`Vista previa: ${col.name}`} className="h-[calc(100vh-64px)] max-w-[900px]">
+      <div className="flex h-full flex-col">
         <div className="flex h-11 shrink-0 items-center gap-2 border-b border-ink/[0.07] pl-4 pr-2">
           <p className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-ink">Vista previa: {col.name}</p>
           <Tool label="Cerrar vista previa" onClick={onClose}>
@@ -276,8 +265,8 @@ function Preview({ col, onClose }: { col: Collection; onClose: () => void }) {
             </div>
           )}
         </div>
-      </motion.div>
-    </motion.div>
+      </div>
+    </GrowModal>
   )
 }
 
@@ -388,7 +377,7 @@ export function CollectionEditor({
             onClick={() => setMenu(menu === 'export' ? null : 'export')}
             disabled={isEmpty}
             aria-expanded={menu === 'export'}
-            className="flex h-8 items-center gap-1.5 rounded-md bg-ink px-3 text-[12.5px] font-semibold text-surface transition-opacity disabled:opacity-35"
+            className="raised flex h-8 items-center gap-1.5 rounded-md bg-ink px-3 text-[12.5px] font-semibold text-surface transition-opacity disabled:opacity-35"
           >
             {busy ? <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-surface/30 border-t-surface" /> : <DownloadIcon className="h-4 w-4" />}
             Exportar PDF

@@ -45,6 +45,10 @@ type State = {
   defaultScale: GradeScale
   subjects: Subject[]
   theme: Theme
+  /** PC: la barra lateral y el marco van del mismo tono que el tema, u oscuros con el contenido claro. */
+  chrome: 'match' | 'dark'
+  /** Color del marco oscuro (id de CHROME_COLORS). */
+  chromeColor: string
   /** Id del color de acento de la app (ver src/lib/accents.ts). Default 'gray'. */
   accent: string
   /** Modo lite: fondo estático + animaciones reducidas (celus menos potentes). */
@@ -104,6 +108,8 @@ export type ProfileFields = {
 type Actions = {
   setDefaultScale: (scale: GradeScale) => void
   setTheme: (theme: Theme) => void
+  setChrome: (chrome: 'match' | 'dark') => void
+  setChromeColor: (id: string) => void
   toggleTheme: () => void
   setAccent: (accent: string) => void
   setLite: (lite: boolean) => void
@@ -117,6 +123,8 @@ type Actions = {
   /** Aplica preferencias sincronizadas desde la nube (tema, acento, escala, lite, accesos). */
   hydratePrefs: (p: {
     theme?: Theme
+    chrome?: 'match' | 'dark'
+    chromeColor?: string
     accent?: string
     defaultScale?: GradeScale
     lite?: boolean
@@ -236,6 +244,8 @@ export const useAppStore = create<State & Actions>()(
       defaultScale: DEFAULT_SCALE,
       subjects: [],
       theme: 'light',
+      chrome: 'match',
+      chromeColor: 'black',
       accent: 'gray',
       lite: false,
       bgVariant: 1,
@@ -262,6 +272,8 @@ export const useAppStore = create<State & Actions>()(
 
       setDefaultScale: (scale) => set({ defaultScale: scale }),
       setTheme: (theme) => set({ theme }),
+      setChrome: (chrome) => set({ chrome }),
+      setChromeColor: (chromeColor) => set({ chromeColor }),
       toggleTheme: () =>
         set((st) => ({ theme: st.theme === 'light' ? 'dark' : 'light' })),
       setAccent: (accent) => set({ accent }),
@@ -275,6 +287,8 @@ export const useAppStore = create<State & Actions>()(
       hydratePrefs: (p) => {
         const next: Partial<State> = {}
         if (p.theme != null) next.theme = p.theme
+        if (p.chrome === 'match' || p.chrome === 'dark') next.chrome = p.chrome
+        if (typeof p.chromeColor === 'string') next.chromeColor = p.chromeColor
         if (p.accent != null) next.accent = p.accent
         if (p.defaultScale != null) next.defaultScale = p.defaultScale
         if (p.lite != null) next.lite = p.lite

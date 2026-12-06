@@ -23,6 +23,8 @@ export type ProfilePayload = {
 /** Preferencias del usuario que se sincronizan (tema, acento, escala, lite, accesos directos). */
 export type PrefsPayload = {
   theme?: Theme
+  chrome?: 'match' | 'dark'
+  chromeColor?: string
   accent?: string
   defaultScale?: GradeScale
   lite?: boolean

@@ -14,6 +14,8 @@
   --card-brd: 17 24 39; /* borde hairline (con alpha) */
   --card-shadow: 0 1px 2px rgba(17, 24, 39, 0.04),
     0 10px 30px -18px rgba(17, 24, 39, 0.16);
+  /* Marco de PC: la barra lateral y el borde alrededor del panel de contenido. */
+  --frame: 230 229 225;
 }
 
 /* ===== Tema OSCURO ===== */
@@ -26,6 +28,16 @@
   --card-brd: 255 255 255;
   --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.4),
     0 12px 30px -18px rgba(0, 0, 0, 0.6);
+  --frame: 16 16 18;
+}
+
+/* "Blanco y negro": la barra lateral toma los colores del marco oscuro. */
+.chrome-dark .app-chrome {
+  color-scheme: dark;
+  --ink: 255 255 255;
+  --surface: var(--frame);
+  --card: var(--chrome-card);
+  --card-brd: 255 255 255;
 }
 
 html,
@@ -58,6 +70,12 @@ body {
 }
 
 @layer components {
+  /* Relieve de los botones llenos (negro): brillo arriba, filo abajo y sombra corta. */
+  .raised {
+    background-image: linear-gradient(to bottom, rgb(255 255 255 / 0.12), rgb(255 255 255 / 0));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), inset 0 -1px 0 rgb(0 0 0 / 0.22),
+      0 1px 2px rgb(0 0 0 / 0.16), 0 4px 10px -4px rgb(0 0 0 / 0.35);
+  }
   /* Tarjeta sólida minimal (reemplaza el liquid glass): sin blur → limpio y fluido. */
   .glass,
   .glass-strong,
@@ -257,4 +275,26 @@ body {
   --ink: 24 24 27;
   --card: 255 255 255;
   color-scheme: light;
+}
+
+/* Carpeta del Finder: al pasar el mouse las hojas asoman y la tapa se abre un poco. */
+.folder-sheets,
+.folder-front {
+  transition: transform 0.5s cubic-bezier(0.34, 1.45, 0.5, 1);
+}
+.folder-front {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.group:hover .folder-sheets {
+  transform: translateY(-6px);
+}
+.group:hover .folder-front {
+  transform: perspective(240px) rotateX(-14deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .folder-sheets,
+  .folder-front {
+    transition: none;
+  }
 }

@@ -33,6 +33,7 @@ export function FolderArt({ rgb, sheets }: { rgb: string; sheets: number }) {
   return (
     <svg viewBox="0 0 120 92" className="h-auto w-full" aria-hidden>
       <path d="M8 14a6 6 0 0 1 6-6h28.5a6 6 0 0 1 4.3 1.8L53 16h53a6 6 0 0 1 6 6v58a6 6 0 0 1-6 6H14a6 6 0 0 1-6-6z" fill={`rgb(${back})`} />
+      <g className="folder-sheets">
       {sheets > 1 && (
         <g transform="rotate(-5 60 40)">
           <rect x="22" y="14" width="72" height="52" rx="3.5" fill="rgb(var(--card))" stroke="rgb(var(--ink) / 0.10)" />
@@ -46,8 +47,11 @@ export function FolderArt({ rgb, sheets }: { rgb: string; sheets: number }) {
           <rect x="34" y="33.5" width="42" height="2.4" rx="1.2" fill="rgb(var(--ink) / 0.10)" />
         </g>
       )}
-      <path d="M6 34a6 6 0 0 1 6-6h96a6 6 0 0 1 6 6v46a6 6 0 0 1-6 6H12a6 6 0 0 1-6-6z" fill={`rgb(${front})`} />
-      <path d="M12 28.6h96a5.4 5.4 0 0 1 5.4 5.4" fill="none" stroke={`rgb(${edge})`} strokeOpacity="0.55" strokeWidth="1.2" />
+      </g>
+      <g className="folder-front">
+        <path d="M6 34a6 6 0 0 1 6-6h96a6 6 0 0 1 6 6v46a6 6 0 0 1-6 6H12a6 6 0 0 1-6-6z" fill={`rgb(${front})`} />
+        <path d="M12 28.6h96a5.4 5.4 0 0 1 5.4 5.4" fill="none" stroke={`rgb(${edge})`} strokeOpacity="0.55" strokeWidth="1.2" />
+      </g>
     </svg>
   )
 }

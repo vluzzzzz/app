@@ -8,8 +8,16 @@ import { GlassButton } from '../components/ui/GlassButton'
 import { Toggle } from '../components/ui/Toggle'
 import { ChevronLeft, PlusIcon, SunIcon, MoonIcon } from '../components/ui/Icons'
 import { useInstallPrompt } from '../lib/useInstallPrompt'
+import { useIsDesktop } from '../lib/useIsDesktop'
+import { SettingsDesktop } from './SettingsDesktop'
 
 export function Settings({ navigate }: { navigate: (r: Route) => void }) {
+  // En PC los ajustes tienen su propia página; el celular sigue con esta.
+  if (useIsDesktop()) return <SettingsDesktop />
+  return <SettingsMobile navigate={navigate} />
+}
+
+function SettingsMobile({ navigate }: { navigate: (r: Route) => void }) {
   const defaultScale = useAppStore((s) => s.defaultScale)
   const setDefaultScale = useAppStore((s) => s.setDefaultScale)
   const theme = useAppStore((s) => s.theme)

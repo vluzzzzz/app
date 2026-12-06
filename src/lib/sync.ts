@@ -9,7 +9,15 @@ let timer: ReturnType<typeof setTimeout> | undefined
 
 /** Extrae las preferencias sincronizables del estado. */
 function prefsOf(s: ReturnType<typeof useAppStore.getState>): PrefsPayload {
-  return { theme: s.theme, accent: s.accent, defaultScale: s.defaultScale, lite: s.lite, shortcuts: s.shortcuts }
+  return {
+    theme: s.theme,
+    chrome: s.chrome,
+    chromeColor: s.chromeColor,
+    accent: s.accent,
+    defaultScale: s.defaultScale,
+    lite: s.lite,
+    shortcuts: s.shortcuts,
+  }
 }
 
 export function startRamosSync() {
@@ -19,6 +27,8 @@ export function startRamosSync() {
     const changed =
       state.subjects !== prev.subjects ||
       state.theme !== prev.theme ||
+      state.chrome !== prev.chrome ||
+      state.chromeColor !== prev.chromeColor ||
       state.accent !== prev.accent ||
       state.defaultScale !== prev.defaultScale ||
       state.lite !== prev.lite ||

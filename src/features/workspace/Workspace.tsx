@@ -4,7 +4,6 @@ import type { ClipBlock, Collection, Subject } from '../../lib/types'
 import { openFile, type RamoFile } from '../../lib/files'
 import { useAppStore } from '../../store/useAppStore'
 import { useSocial } from '../social/store'
-import { SPRING } from '../../lib/motion'
 import { FolderGlyph, folderRgb } from '../subjects/FolderArt'
 import { CollectionEditor } from './CollectionEditor'
 import { PdfViewer, type PdfSelection } from './PdfViewer'
@@ -13,6 +12,8 @@ import { useRamoFiles, viewable } from './files'
 import { fileKey } from './pdf'
 import { useWorkspace, useWorkspaceStore, wsActions, type WsTab } from './store'
 import { DropMenu, Resizer, Tool, type MenuItem } from './ui'
+import { GrowIn, GrowModal } from '../../components/ui/Floating'
+import { SPRING } from '../../lib/motion'
 import {
   CalculatorIcon,
   ChevronLeft,
@@ -164,18 +165,13 @@ function NewCollectionDialog({ subject, onCancel, onCreate }: { subject: Subject
   walk(null, 0)
   const submit = () => onCreate(name.trim() || 'Recopilación', folder === 'root' ? null : (folder as string | 'new'))
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[60] flex items-center justify-center bg-black/30 p-4" onClick={onCancel}>
-      <motion.form
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: 10 }}
-        transition={SPRING.soft}
-        onClick={(e) => e.stopPropagation()}
+    <GrowModal onClose={onCancel} label="Nueva recopilación">
+      <form
         onSubmit={(e) => {
           e.preventDefault()
           submit()
         }}
-        className="w-full max-w-sm rounded-xl border border-ink/[0.08] bg-[rgb(var(--card))] p-5 shadow-[0_24px_60px_-24px_rgb(0_0_0/0.4)]"
+        className="p-5"
       >
         <h3 className="text-[16px] font-semibold text-ink">Nueva recopilación</h3>
         <label className="mt-4 block text-[12.5px] font-medium text-ink/55" htmlFor="col-name">
@@ -210,12 +206,12 @@ function NewCollectionDialog({ subject, onCancel, onCreate }: { subject: Subject
           <button type="button" onClick={onCancel} className="h-9 rounded-lg px-3.5 text-[14px] font-medium text-ink/60 hover:bg-ink/[0.05]">
             Cancelar
           </button>
-          <button type="submit" className="h-9 rounded-lg bg-ink px-3.5 text-[14px] font-semibold text-surface">
+          <button type="submit" className="raised h-9 rounded-lg bg-ink px-3.5 text-[14px] font-semibold text-surface">
             Crear
           </button>
         </div>
-      </motion.form>
-    </motion.div>
+      </form>
+    </GrowModal>
   )
 }
 
@@ -240,7 +236,10 @@ function TabChip({
       value={tab.key}
       id={tab.key}
       className="relative shrink-0 list-none"
-      whileDrag={{ zIndex: 5 }}
+      initial={{ opacity: 0, scale: 0.85, y: 4 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      transition={SPRING.pop}
+      whileDrag={{ zIndex: 5, scale: 1.04 }}
       onContextMenu={(e: MouseEvent) => {
         e.preventDefault()
         onMenu(e.clientX, e.clientY)
@@ -547,10 +546,8 @@ export function Workspace({
             <Tool label="Abrir otro documento" pressed={plusOpen} onClick={() => setPlusOpen(!plusOpen)}>
               <PlusIcon />
             </Tool>
+            <AnimatePresence>{plusOpen && <DropMenu items={plusItems} onClose={() => setPlusOpen(false)} align="left" width="w-64" />}</AnimatePresence>
           </div>
-        </div>
-        <div className="relative">
-          <AnimatePresence>{plusOpen && <DropMenu items={plusItems} onClose={() => setPlusOpen(false)} width="w-64" />}</AnimatePresence>
         </div>
         {showingDocs && (
           <div className="ml-1 flex shrink-0 items-center gap-0.5">
@@ -594,7 +591,9 @@ export function Workspace({
         {view === 'calculadora' ? (
           <div className="h-full w-full overflow-y-auto pb-4 [scrollbar-width:thin]">{calculator}</div>
         ) : !showingDocs || !activeTab ? (
-          <div className="h-full w-full">{home({ file: openFileTab, collection: openCollectionTab })}</div>
+          <GrowIn key="home" from={0.98} className="h-full w-full">
+            {home({ file: openFileTab, collection: openCollectionTab })}
+          </GrowIn>
         ) : (
           <>
             {ws.explorer && (
@@ -621,7 +620,14 @@ export function Workspace({
                       const w = ws.widths[t.key] ?? defaultW
                       const isActive = ws.active === t.key
                       return (
-                        <div key={t.key} className="flex h-full shrink-0" style={last ? { flex: '1 0 auto', minWidth: Math.min(w, defaultW) } : { width: w }}>
+                        <motion.div
+                          key={t.key}
+                          initial={{ opacity: 0, scale: 0.96, x: 24 }}
+                          animate={{ opacity: 1, scale: 1, x: 0 }}
+                          transition={{ default: SPRING.panel, opacity: { duration: 0.2 } }}
+                          className="flex h-full shrink-0"
+                          style={last ? { flex: '1 0 auto', minWidth: Math.min(w, defaultW) } : { width: w }}
+                        >
                           <section
                             data-pane={t.key}
                             className={`flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-lg border bg-[rgb(var(--card))] transition-colors ${
@@ -649,7 +655,7 @@ export function Workspace({
                               onDrag={(dx) => act.setWidth(t.key, Math.max(300, (useWorkspaceStore.getState().spaces[sid]?.widths[t.key] ?? defaultW) + dx))}
                             />
                           )}
-                        </div>
+                        </motion.div>
                       )
                     })}
                   </div>
@@ -675,6 +681,7 @@ export function Workspace({
                   )}
                 </>
               ) : (
+                <GrowIn key={(maximizedTab ?? activeTab).key} from={0.97} className="h-full">
                 <div ref={panesRef} className="h-full overflow-hidden rounded-lg border border-ink/[0.08]">
                   {renderDoc(
                     maximizedTab ?? activeTab,
@@ -690,6 +697,7 @@ export function Workspace({
                     </button>
                   )}
                 </div>
+                </GrowIn>
               )}
             </div>
           </>
