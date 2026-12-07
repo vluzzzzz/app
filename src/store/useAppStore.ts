@@ -287,7 +287,8 @@ export const useAppStore = create<State & Actions>()(
       hydratePrefs: (p) => {
         const next: Partial<State> = {}
         if (p.theme != null) next.theme = p.theme
-        if (p.chrome === 'match' || p.chrome === 'dark') next.chrome = p.chrome
+        // El modo Blanco y negro se retiró: la barra siempre acompaña al tema.
+        next.chrome = 'match'
         if (typeof p.chromeColor === 'string') next.chromeColor = p.chromeColor
         if (p.accent != null) next.accent = p.accent
         if (p.defaultScale != null) next.defaultScale = p.defaultScale
@@ -594,14 +595,15 @@ export const useAppStore = create<State & Actions>()(
     }),
     {
       name: 'salva-semestres',
-      version: 5,
-      // v3 (2 niveles) → v4 (árbol) → v5 (carpetas de archivos): normalizar
-      // cada ramo deja el modelo al día y le pone las carpetas por defecto.
+      version: 6,
+      // v3 (2 niveles) → v4 (árbol) → v5 (carpetas de archivos) → v6 sin el
+      // modo Blanco y negro: normalizar cada ramo deja el modelo al día.
       migrate: (persisted: unknown, version: number) => {
         const state = persisted as Record<string, unknown>
         if (version < 5 && state && Array.isArray(state.subjects)) {
           state.subjects = (state.subjects as unknown[]).map(normalizeSubject)
         }
+        if (version < 6 && state) state.chrome = 'match'
         return state as never
       },
     },

@@ -19,7 +19,6 @@ import {
   ClockIcon,
   CloseIcon,
   CollectionIcon,
-  DotsIcon,
   FileTextIcon,
   FolderOutlineIcon,
   HomeFilledIcon,
@@ -309,11 +308,9 @@ function shortcutIcon(sc: Shortcut, s: Subject | undefined): ReactNode {
 export function Sidebar({
   route,
   navigate,
-  onOpenMenu,
 }: {
   route: Route
   navigate: (r: Route) => void
-  onOpenMenu: () => void
 }) {
   const subjects = useAppStore((s) => s.subjects)
   const chats = useAppStore((s) => s.chats)
@@ -679,12 +676,12 @@ export function Sidebar({
           {!collapsed && (
             <button
               type="button"
-              onClick={onOpenMenu}
-              aria-label="Opciones de la cuenta"
-              title="Opciones de la cuenta"
+              onClick={() => navigate({ name: 'settings' })}
+              aria-label="Ajustes"
+              title="Ajustes"
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink/45 transition-colors hover:bg-ink/[0.05] hover:text-ink"
             >
-              <DotsIcon className="h-[18px] w-[18px]" />
+              <SettingsIcon className="h-[18px] w-[18px]" />
             </button>
           )}
         </div>

@@ -5,10 +5,10 @@ import { useAppStore } from '../../store/useAppStore'
 import { useSettingsStore } from '../../store/useSettingsStore'
 import { DEFAULT_SCALE, type GradeScale } from '../../lib/types'
 import { COUNTRY_SCALES, flagUrl } from '../../lib/scales'
-import { ACCENT_THEMES, CHROME_COLORS, chromeRgb } from '../../lib/accents'
+import { ACCENT_THEMES } from '../../lib/accents'
 import { SPRING } from '../../lib/motion'
 import { Toggle } from '../../components/ui/Toggle'
-import { CheckIcon } from '../../components/ui/Icons'
+import { CheckIcon, ReloadIcon } from '../../components/ui/Icons'
 import { useInstallPrompt } from '../../lib/useInstallPrompt'
 import { avatarSrc } from '../../lib/avatars'
 import { auth } from '../../lib/firebase'
@@ -16,7 +16,7 @@ import { fileSize } from '../social/ui'
 import { listFiles } from '../../lib/files'
 import type { SettingsSection } from './catalog'
 
-type Look = 'light' | 'dark' | 'mixed'
+type Look = 'light' | 'dark'
 
 /* ---------------- Piezas de apoyo ---------------- */
 
@@ -89,8 +89,8 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 }
 
 /** Ventanita de muestra de cada tema: marco, barra lateral y panel de contenido. */
-function LookPreview({ look, frame }: { look: Look; frame: string }) {
-  const frameBg = look === 'light' ? 'rgb(230 229 225)' : look === 'dark' ? 'rgb(16 16 18)' : `rgb(${frame})`
+function LookPreview({ look }: { look: Look }) {
+  const frameBg = look === 'light' ? 'rgb(230 229 225)' : 'rgb(16 16 18)'
   const panelBg = look === 'dark' ? 'rgb(0 0 0)' : 'rgb(243 242 239)'
   const side = look === 'light' ? 'rgb(0 0 0 / 0.16)' : 'rgb(255 255 255 / 0.32)'
   const ink = look === 'dark' ? 'rgb(255 255 255 / 0.22)' : 'rgb(0 0 0 / 0.13)'
@@ -187,35 +187,26 @@ const ATALJOS: { keys: string; what: string }[] = [
 
 function Appearance() {
   const theme = useAppStore((s) => s.theme)
-  const chrome = useAppStore((s) => s.chrome)
-  const chromeColor = useAppStore((s) => s.chromeColor)
   const accent = useAppStore((s) => s.accent)
   const setTheme = useAppStore((s) => s.setTheme)
-  const setChrome = useAppStore((s) => s.setChrome)
-  const setChromeColor = useAppStore((s) => s.setChromeColor)
   const setAccent = useAppStore((s) => s.setAccent)
 
-  const look: Look = theme === 'dark' ? 'dark' : chrome === 'dark' ? 'mixed' : 'light'
-  const pickLook = (l: Look) => {
-    setTheme(l === 'dark' ? 'dark' : 'light')
-    setChrome(l === 'mixed' ? 'dark' : 'match')
-  }
+  const look: Look = theme === 'dark' ? 'dark' : 'light'
   const looks: { id: Look; label: string }[] = [
     { id: 'light', label: 'Claro' },
     { id: 'dark', label: 'Oscuro' },
-    { id: 'mixed', label: 'Blanco y negro' },
   ]
 
   return (
     <>
-      <Field label="Tema" hint="Claro, oscuro o el modo mixto con barra oscura y contenido claro.">
-        <div className="grid max-w-[560px] grid-cols-3 gap-3" role="radiogroup" aria-label="Tema">
+      <Field label="Tema" hint="Claro u oscuro.">
+        <div className="grid max-w-[380px] grid-cols-2 gap-3" role="radiogroup" aria-label="Tema">
           {looks.map((l) => (
-            <button key={l.id} type="button" role="radio" aria-checked={look === l.id} onClick={() => pickLook(l.id)} className="group text-left outline-none">
+            <button key={l.id} type="button" role="radio" aria-checked={look === l.id} onClick={() => setTheme(l.id)} className="group text-left outline-none">
               <motion.div whileTap={{ scale: 0.97 }} transition={SPRING.press} className="relative rounded-[11px] p-[3px]">
                 {look === l.id && <motion.span layoutId="look-ring" transition={SPRING.soft} className="absolute inset-0 rounded-[11px] ring-2 ring-ink/75" />}
                 <div className="transition-transform duration-300 group-hover:-translate-y-0.5">
-                  <LookPreview look={l.id} frame={chromeRgb(chromeColor)} />
+                  <LookPreview look={l.id} />
                 </div>
               </motion.div>
               <p className={`mt-2 text-center text-[12.5px] ${look === l.id ? 'font-semibold text-ink' : 'text-ink/60'}`}>{l.label}</p>
@@ -225,11 +216,6 @@ function Appearance() {
       </Field>
 
       <Rows>
-        {look === 'mixed' && (
-          <Row label="Color de la barra lateral" hint="El marco y la barra; el contenido sigue claro.">
-            <Swatches id="chrome" items={CHROME_COLORS} value={chromeColor} onPick={setChromeColor} />
-          </Row>
-        )}
         <Row label="Color de acento" hint="Botones, resaltados y tu Brody.">
           <Swatches id="accent" items={ACCENT_THEMES} value={accent} onPick={setAccent} />
         </Row>
@@ -375,6 +361,14 @@ export function SettingsContent({
         )}
         <Row label="Versión lite" hint="Fondo estático y menos animaciones, para equipos más lentos.">
           <Toggle on={lite} onToggle={() => setLite(!lite)} />
+        </Row>
+        <Row label="Recargar app" hint="Vuelve a cargar Brody sin cerrar sesión.">
+          <Action onClick={() => window.location.reload()}>
+            <span className="flex items-center gap-1.5">
+              <ReloadIcon className="h-3.5 w-3.5" />
+              Recargar
+            </span>
+          </Action>
         </Row>
       </Rows>
     )

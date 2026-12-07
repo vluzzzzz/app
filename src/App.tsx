@@ -32,7 +32,7 @@ import { SharedCalendarioView } from './features/schedule/SharedCalendarioView'
 import { Onboarding } from './features/onboarding/Onboarding'
 import { FpsMeter } from './components/dev/FpsMeter'
 import { EASE } from './lib/motion'
-import { accentGhost, accentLightRgb, accentRgb, chromeRgb, lighten } from './lib/accents'
+import { accentGhost, accentLightRgb, accentRgb } from './lib/accents'
 import { useAppStore } from './store/useAppStore'
 
 export type Route =
@@ -111,8 +111,6 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDesktop])
   const theme = useAppStore((s) => s.theme)
-  const chrome = useAppStore((s) => s.chrome)
-  const chromeColor = useAppStore((s) => s.chromeColor)
   const accent = useAppStore((s) => s.accent)
   const lite = useAppStore((s) => s.lite)
   const onboarded = useAppStore((s) => s.onboarded)
@@ -132,21 +130,6 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('lite', lite)
   }, [lite])
-
-  // PC "Blanco y negro": marco y barra lateral oscuros (del color elegido) con el contenido claro.
-  useEffect(() => {
-    const root = document.documentElement
-    const on = isDesktop && theme === 'light' && chrome === 'dark'
-    root.classList.toggle('chrome-dark', on)
-    if (on) {
-      const rgb = chromeRgb(chromeColor)
-      root.style.setProperty('--frame', rgb)
-      root.style.setProperty('--chrome-card', lighten(rgb, 0.12))
-    } else {
-      root.style.removeProperty('--frame')
-      root.style.removeProperty('--chrome-card')
-    }
-  }, [isDesktop, theme, chrome, chromeColor])
 
   useEffect(() => {
     const root = document.documentElement
@@ -228,7 +211,7 @@ export default function App() {
               onBack={() => nav({ name: 'inicio' })}
             />
           ) : (
-            <Sidebar route={route} navigate={nav} onOpenMenu={() => setMenuOpen(true)} />
+            <Sidebar route={route} navigate={nav} />
           ))}
 
         {/* En PC el contenido va en un panel con borde y radio chico, apoyado sobre el marco. */}
