@@ -31,7 +31,6 @@ import {
   ChevronRight,
   CloseIcon,
   CollectionIcon,
-  GalleryIcon,
   GridIcon,
   ImageIcon,
   LayoutTwoIcon,
@@ -192,8 +191,7 @@ function FileThumb({ file }: { file: RamoFile }) {
 function ViewToggle({ value, onChange }: { value: FilesView; onChange: (v: FilesView) => void }) {
   const options: { id: FilesView; label: string; icon: ReactNode }[] = [
     { id: 'list', label: 'Vista de lista', icon: <ListIcon /> },
-    { id: 'icons', label: 'Vista de iconos', icon: <GridIcon /> },
-    { id: 'preview', label: 'Vista de previsualización', icon: <GalleryIcon /> },
+    { id: 'preview', label: 'Vista de previsualización', icon: <GridIcon /> },
   ]
   return (
     <div className="flex h-9 shrink-0 items-center rounded-lg border border-ink/[0.1] p-0.5" role="group" aria-label="Vista del explorador">
@@ -558,26 +556,18 @@ export function RamoFiles({
 
   /* ---------- Tarjetas de cuadrícula ---------- */
 
-  const fileCard = (f: RamoFile, mode: 'icons' | 'preview') => {
+  const fileCard = (f: RamoFile) => {
     const key = `f${f.id}`
     return (
       <motion.div key={key} variants={revealRow} className="group relative rounded-lg p-2 transition-colors hover:bg-ink/[0.035]">
         <button type="button" onClick={() => open(f, false)} className="flex w-full flex-col text-left">
-          <div
-            className={`flex w-full items-center justify-center overflow-hidden rounded-md bg-ink/[0.03] ${
-              mode === 'preview' ? 'h-[150px] p-2' : 'h-[76px]'
-            }`}
-          >
-            {mode === 'preview' ? (
-              <FileThumb file={f} />
-            ) : (
-              <span className="text-ink/40 [&>svg]:h-7 [&>svg]:w-7">{fileIcon(f)}</span>
-            )}
+          <div className="flex h-[150px] w-full items-center justify-center overflow-hidden rounded-md bg-ink/[0.03] p-2">
+            <FileThumb file={f} />
           </div>
           <span className="mt-2 line-clamp-1 text-[13px] font-medium text-ink">{f.name}</span>
           <span className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-ink/45">
             <span className="rounded bg-ink/[0.05] px-1 py-px font-medium text-ink/50">{fileKind(f.mime)}</span>
-            {mode === 'preview' && <span className="tabular-nums">{fileSize(f.size)}</span>}
+            <span className="tabular-nums">{fileSize(f.size)}</span>
           </span>
         </button>
         <div className="absolute right-1.5 top-1.5">{dots(key, 'Opciones del archivo')}</div>
@@ -585,29 +575,23 @@ export function RamoFiles({
     )
   }
 
-  const collectionCard = (c: Collection, mode: 'icons' | 'preview') => {
+  const collectionCard = (c: Collection) => {
     const key = `c${c.id}`
     const clips = c.blocks.filter((b) => b.type === 'clip').length
     return (
       <motion.div key={key} variants={revealRow} className="group relative rounded-lg p-2 transition-colors hover:bg-ink/[0.035]">
         <button type="button" onClick={() => onOpenCollection?.(c)} className="flex w-full flex-col text-left">
-          <div
-            className={`flex w-full items-center justify-center overflow-hidden rounded-md border border-ink/[0.06] bg-ink/[0.02] ${
-              mode === 'preview' ? 'h-[150px]' : 'h-[76px]'
-            }`}
-          >
-            <span className={`text-ink/35 ${mode === 'preview' ? '[&>svg]:h-9 [&>svg]:w-9' : '[&>svg]:h-7 [&>svg]:w-7'}`}>
+          <div className="flex h-[150px] w-full items-center justify-center overflow-hidden rounded-md border border-ink/[0.06] bg-ink/[0.02]">
+            <span className="text-ink/35 [&>svg]:h-9 [&>svg]:w-9">
               <CollectionIcon />
             </span>
           </div>
           <span className="mt-2 line-clamp-1 text-[13px] font-medium text-ink">{c.name}</span>
           <span className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-ink/45">
             <span className="rounded bg-ink/[0.05] px-1 py-px font-medium text-ink/50">Recopilación</span>
-            {mode === 'preview' && (
-              <span className="tabular-nums">
-                {clips} {clips === 1 ? 'recorte' : 'recortes'}
-              </span>
-            )}
+            <span className="tabular-nums">
+              {clips} {clips === 1 ? 'recorte' : 'recortes'}
+            </span>
           </span>
         </button>
         <div className="absolute right-1.5 top-1.5">{dots(key, 'Opciones de la recopilación')}</div>
@@ -830,29 +814,23 @@ export function RamoFiles({
               </AnimatePresence>
             </motion.div>
           ) : (
-            /* ---------- Vista de iconos / previsualización ---------- */
+            /* ---------- Vista de previsualización ---------- */
             <motion.div
               initial="initial"
               animate="animate"
               variants={stagger}
-              className={`grid gap-1 ${
-                view === 'preview' ? 'grid-cols-[repeat(auto-fill,minmax(168px,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(124px,1fr))]'
-              }`}
+              className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-1"
             >
-              {sortedCollections.map((c) => collectionCard(c, view === 'preview' ? 'preview' : 'icons'))}
+              {sortedCollections.map((c) => collectionCard(c))}
               {uploading.map((u) => (
                 <div key={u.key} className="rounded-lg p-2">
-                  <div
-                    className={`flex w-full items-center justify-center rounded-md bg-ink/[0.03] ${
-                      view === 'preview' ? 'h-[150px]' : 'h-[76px]'
-                    }`}
-                  >
+                  <div className="flex h-[150px] w-full items-center justify-center rounded-md bg-ink/[0.03]">
                     <span className="h-5 w-5 animate-spin rounded-full border-2 border-ink/20 border-t-ink/60" />
                   </div>
                   <p className="mt-2 line-clamp-1 text-[13px] text-ink/50">{u.name}</p>
                 </div>
               ))}
-              {(sortedFiles ?? []).map((f) => fileCard(f, view === 'preview' ? 'preview' : 'icons'))}
+              {(sortedFiles ?? []).map((f) => fileCard(f))}
             </motion.div>
           )}
 

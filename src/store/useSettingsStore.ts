@@ -5,7 +5,7 @@ import { persist } from 'zustand/middleware'
  * Preferencias locales del explorador de archivos y de los avisos de la
  * campana. Viven en este equipo (localStorage).
  */
-export type FilesView = 'list' | 'icons' | 'preview'
+export type FilesView = 'list' | 'preview'
 export type FilesSort = 'name' | 'date' | 'size' | 'type'
 
 type State = {
@@ -40,6 +40,15 @@ export const useSettingsStore = create<State>()(
       setNotifyTasks: (notifyTasks) => set({ notifyTasks }),
       setNotifyEvents: (notifyEvents) => set({ notifyEvents }),
     }),
-    { name: 'ui.settings', version: 2 },
+    {
+      name: 'ui.settings',
+      version: 3,
+      // v3 unifica "iconos" con la vista previa (misma cuadrícula con miniaturas).
+      migrate: (persisted: unknown) => {
+        const state = persisted as Record<string, unknown>
+        if (state && state.filesView === 'icons') state.filesView = 'preview'
+        return state as never
+      },
+    },
   ),
 )
