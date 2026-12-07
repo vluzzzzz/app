@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import type { Route } from '../../App'
 import type { Collection, RamoFolder, Subject } from '../../lib/types'
 import { useAppStore } from '../../store/useAppStore'
+import { useSettingsStore, type FilesSort, type FilesView } from '../../store/useSettingsStore'
 import { SPRING } from '../../lib/motion'
 import { MONTH_NAMES } from '../../lib/schedule'
 import { errorText } from '../../lib/social'
@@ -19,16 +20,22 @@ import {
   type RamoFile,
 } from '../../lib/files'
 import { useRamoFiles, viewable } from '../workspace/files'
+import { fileKey, loadPdf } from '../workspace/pdf'
 import { fileSize } from '../social/ui'
 import { useSocial } from '../social/store'
 import { FloatingMenu, GrowIn, GrowModal, itemIn } from '../../components/ui/Floating'
 import { revealRow } from '../../components/ui/Reveal'
 import { FolderArt, folderRgb } from './FolderArt'
 import {
+  CheckIcon,
   ChevronRight,
   CloseIcon,
   CollectionIcon,
+  GalleryIcon,
+  GridIcon,
+  ImageIcon,
   LayoutTwoIcon,
+  ListIcon,
   DotsIcon,
   DownloadIcon,
   FileTextIcon,
@@ -36,6 +43,9 @@ import {
   PencilIcon,
   PinOutlineIcon,
   SearchIcon,
+  SheetIcon,
+  SlidesIcon,
+  SortIcon,
   TrashIcon,
   UploadIcon,
 } from '../../components/ui/Icons'
@@ -47,7 +57,13 @@ const fmtDate = (iso: string) => {
 const childFolders = (folders: RamoFolder[], parentId: string | null) => folders.filter((f) => f.parentId === parentId)
 
 /** Menú contextual de un botón "...": sale del botón y no lo corta la tabla. */
-function Menu({ items, onClose }: { items: { label: string; icon: ReactNode; danger?: boolean; onClick: () => void }[]; onClose: () => void }) {
+function Menu({
+  items,
+  onClose,
+}: {
+  items: { label: string; icon: ReactNode; danger?: boolean; onClick: () => void }[]
+  onClose: () => void
+}) {
   return (
     <FloatingMenu onClose={onClose} width={200}>
       {items.map((it) => (
@@ -69,10 +85,193 @@ function Menu({ items, onClose }: { items: { label: string; icon: ReactNode; dan
   )
 }
 
+/* ---------- Miniaturas reales para la vista de previsualización ---------- */
+
+const imageCache = new Map<number, Promise<string>>()
+function imageSrc(id: number) {
+  let p = imageCache.get(id)
+  if (!p) {
+    p = openFile(id).then((r) => r.url)
+    imageCache.set(id, p)
+    p.catch(() => imageCache.delete(id))
+  }
+  return p
+}
+
+const thumbCache = new Map<number, Promise<string | null>>()
+/** Primera página del PDF (o la imagen) como data URL, con su proporción real. */
+function pdfThumb(id: number) {
+  let p = thumbCache.get(id)
+  if (!p) {
+    p = (async () => {
+      const doc = await loadPdf(fileKey(id))
+      const page = await doc.getPage(1)
+      const base = page.getViewport({ scale: 1 })
+      const viewport = page.getViewport({ scale: 360 / base.width })
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(viewport.width))
+      canvas.height = Math.max(1, Math.round(viewport.height))
+      const ctx = canvas.getContext('2d')!
+      ctx.fillStyle = '#fff'
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+      await page.render({ canvasContext: ctx, viewport }).promise
+      return canvas.toDataURL('image/jpeg', 0.82)
+    })().catch(() => null)
+    thumbCache.set(id, p)
+  }
+  return p
+}
+
+/** Icono monocromo según el formato del archivo. */
+function fileIcon(f: RamoFile) {
+  if (f.mime === 'application/pdf') return <FileTextIcon />
+  if (f.mime.startsWith('image/')) return <ImageIcon />
+  if (f.mime.includes('presentation') || f.mime.includes('powerpoint')) return <SlidesIcon />
+  if (f.mime.includes('sheet') || f.mime.includes('excel')) return <SheetIcon />
+  return <FileTextIcon />
+}
+
+/** Espera a que la tarjeta se acerque a la vista antes de renderizar su miniatura. */
+function useNearView<T extends HTMLElement>() {
+  const ref = useRef<T>(null)
+  const [near, setNear] = useState(false)
+  useEffect(() => {
+    if (near) return
+    const el = ref.current
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setNear(true)
+      return
+    }
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (e.isIntersecting) {
+          setNear(true)
+          io.disconnect()
+        }
+      },
+      { rootMargin: '320px' },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [near])
+  return [ref, near] as const
+}
+
+/** Miniatura real: primera página del PDF, la imagen, o el icono si no se puede. */
+function FileThumb({ file }: { file: RamoFile }) {
+  const kind = viewable(file)
+  const [ref, near] = useNearView<HTMLDivElement>()
+  const [src, setSrc] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!near) return
+    let alive = true
+    setSrc(null)
+    const load = kind === 'pdf' ? pdfThumb(file.id) : kind === 'image' ? imageSrc(file.id) : Promise.resolve(null)
+    load.then((s) => {
+      if (alive && s) setSrc(s)
+    })
+    return () => {
+      alive = false
+    }
+  }, [near, file.id, kind])
+
+  return (
+    <div ref={ref} className="flex h-full w-full items-center justify-center">
+      {src ? (
+        <img src={src} alt="" className="max-h-full max-w-full object-contain" loading="lazy" />
+      ) : (
+        <span className="text-ink/35 [&>svg]:h-8 [&>svg]:w-8">{fileIcon(file)}</span>
+      )}
+    </div>
+  )
+}
+
+/* ---------- Selector de vista y de orden ---------- */
+
+function ViewToggle({ value, onChange }: { value: FilesView; onChange: (v: FilesView) => void }) {
+  const options: { id: FilesView; label: string; icon: ReactNode }[] = [
+    { id: 'list', label: 'Vista de lista', icon: <ListIcon /> },
+    { id: 'icons', label: 'Vista de iconos', icon: <GridIcon /> },
+    { id: 'preview', label: 'Vista de previsualización', icon: <GalleryIcon /> },
+  ]
+  return (
+    <div className="flex h-9 shrink-0 items-center rounded-lg border border-ink/[0.1] p-0.5" role="group" aria-label="Vista del explorador">
+      {options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          onClick={() => onChange(o.id)}
+          aria-label={o.label}
+          title={o.label}
+          aria-pressed={value === o.id}
+          className={`flex h-7 w-8 items-center justify-center rounded-[5px] transition-colors [&>svg]:h-[16px] [&>svg]:w-[16px] ${
+            value === o.id ? 'bg-ink/[0.08] text-ink' : 'text-ink/45 hover:text-ink'
+          }`}
+        >
+          {o.icon}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+const SORTS: { id: FilesSort; label: string }[] = [
+  { id: 'name', label: 'Nombre' },
+  { id: 'date', label: 'Fecha de modificación' },
+  { id: 'size', label: 'Tamaño' },
+  { id: 'type', label: 'Tipo' },
+]
+
+function SortButton({ value, onChange }: { value: FilesSort; onChange: (v: FilesSort) => void }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="relative shrink-0">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-label="Ordenar archivos"
+        title="Ordenar archivos"
+        aria-expanded={open}
+        className="flex h-9 w-9 items-center justify-center rounded-lg border border-ink/[0.1] text-ink/55 transition-colors hover:bg-ink/[0.04] hover:text-ink [&>svg]:h-[17px] [&>svg]:w-[17px]"
+      >
+        <SortIcon />
+      </button>
+      <AnimatePresence>
+        {open && (
+          <Menu
+            onClose={() => setOpen(false)}
+            items={SORTS.map((s) => ({
+              label: s.label,
+              icon: s.id === value ? <CheckIcon /> : <span className="h-4 w-4" />,
+              onClick: () => {
+                onChange(s.id)
+                setOpen(false)
+              },
+            }))}
+          />
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
+
 const stagger = { animate: { transition: { staggerChildren: 0.03, delayChildren: 0.05 } } }
 
 /** Diálogo de una línea de texto (nueva carpeta / renombrar). */
-function Prompt({ title, initial, cta, onCancel, onDone }: { title: string; initial: string; cta: string; onCancel: () => void; onDone: (v: string) => void }) {
+function Prompt({
+  title,
+  initial,
+  cta,
+  onCancel,
+  onDone,
+}: {
+  title: string
+  initial: string
+  cta: string
+  onCancel: () => void
+  onDone: (v: string) => void
+}) {
   const [value, setValue] = useState(initial)
   const ref = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -100,7 +299,12 @@ function Prompt({ title, initial, cta, onCancel, onDone }: { title: string; init
           <button type="button" onClick={onCancel} className="h-9 rounded-lg px-3.5 text-[14px] font-medium text-ink/60 hover:bg-ink/[0.05]">
             Cancelar
           </button>
-          <button type="button" onClick={submit} disabled={!value.trim()} className="raised h-9 rounded-lg bg-ink px-3.5 text-[14px] font-semibold text-surface disabled:opacity-40">
+          <button
+            type="button"
+            onClick={submit}
+            disabled={!value.trim()}
+            className="raised h-9 rounded-lg bg-ink px-3.5 text-[14px] font-semibold text-surface disabled:opacity-40"
+          >
             {cta}
           </button>
         </div>
@@ -156,6 +360,12 @@ export function RamoFiles({
   const updateCollection = useAppStore((s) => s.updateCollection)
   const removeCollection = useAppStore((s) => s.removeCollection)
 
+  // Vista y orden se recuerdan en este equipo (no cambian la ubicación real).
+  const view = useSettingsStore((s) => s.filesView)
+  const setView = useSettingsStore((s) => s.setFilesView)
+  const sort = useSettingsStore((s) => s.filesSort)
+  const setSort = useSettingsStore((s) => s.setFilesSort)
+
   const { summary, error: loadError, reload: load } = useRamoFiles(subject.id)
   const [query, setQuery] = useState('')
   const [uploading, setUploading] = useState<{ key: string; name: string }[]>([])
@@ -177,10 +387,11 @@ export function RamoFiles({
     let grew = true
     while (grew) {
       grew = false
-      for (const f of folders) if (f.parentId && ids.has(f.parentId) && !ids.has(f.id)) {
-        ids.add(f.id)
-        grew = true
-      }
+      for (const f of folders)
+        if (f.parentId && ids.has(f.parentId) && !ids.has(f.id)) {
+          ids.add(f.id)
+          grew = true
+        }
     }
     return allFiles.filter((f) => f.folder_id && ids.has(f.folder_id)).length + collections.filter((c) => c.folderId && ids.has(c.folderId)).length
   }
@@ -189,6 +400,17 @@ export function RamoFiles({
   const shownFolders = q ? subfolders.filter((f) => fold(f.name).includes(q)) : subfolders
   const shownFiles = here ? (q ? here.filter((f) => fold(f.name).includes(q)) : here) : null
   const shownCollections = collections.filter((c) => c.folderId === folderId && (!q || fold(c.name).includes(q)))
+
+  const cmpFiles = (a: RamoFile, b: RamoFile) => {
+    if (sort === 'name') return a.name.localeCompare(b.name, 'es', { numeric: true })
+    if (sort === 'size') return b.size - a.size
+    if (sort === 'type') return fileKind(a.mime).localeCompare(fileKind(b.mime), 'es') || a.name.localeCompare(b.name, 'es', { numeric: true })
+    return b.created_at.localeCompare(a.created_at)
+  }
+  const sortedFiles = shownFiles ? [...shownFiles].sort(cmpFiles) : null
+  const sortedCollections = [...shownCollections].sort((a, b) =>
+    sort === 'name' ? a.name.localeCompare(b.name, 'es', { numeric: true }) : b.updatedAt.localeCompare(a.updatedAt),
+  )
 
   const upload = async (list: FileList | File[]) => {
     const ok: File[] = []
@@ -259,6 +481,143 @@ export function RamoFiles({
     }
   }
 
+  /* ---------- Menús de archivos y recopilaciones ---------- */
+
+  const fileMenuItems = (f: RamoFile) => [
+    { label: 'Abrir', icon: <FileTextIcon />, onClick: () => { void open(f, false); setMenuFor(null) } },
+    ...(onOpenFile && viewable(f)
+      ? [{ label: 'Abrir al lado', icon: <LayoutTwoIcon />, onClick: () => { onOpenFile(f, true); setMenuFor(null) } }]
+      : []),
+    { label: 'Descargar', icon: <DownloadIcon />, onClick: () => { void open(f, true); setMenuFor(null) } },
+    { label: 'Renombrar', icon: <PencilIcon />, onClick: () => { setDialog({ kind: 'renameFile', file: f }); setMenuFor(null) } },
+    { label: 'Mover a…', icon: <FolderPlusIcon />, onClick: () => { setDialog({ kind: 'move', file: f }); setMenuFor(null) } },
+    {
+      label: 'Fijar en accesos',
+      icon: <PinOutlineIcon />,
+      onClick: () => {
+        addShortcut({ kind: 'file', subjectId: subject.id, folderId: f.folder_id ?? undefined, fileId: f.id, label: f.name })
+        setMenuFor(null)
+        notify('Fijado en accesos directos.')
+      },
+    },
+    { label: 'Borrar', icon: <TrashIcon />, danger: true, onClick: () => { void act(() => deleteFile(f.id), 'Archivo borrado.'); setMenuFor(null) } },
+  ]
+
+  const collectionMenuItems = (c: Collection) => [
+    { label: 'Abrir', icon: <CollectionIcon />, onClick: () => { onOpenCollection?.(c); setMenuFor(null) } },
+    { label: 'Abrir al lado', icon: <LayoutTwoIcon />, onClick: () => { onOpenCollection?.(c, true); setMenuFor(null) } },
+    { label: 'Renombrar', icon: <PencilIcon />, onClick: () => { setDialog({ kind: 'renameCollection', col: c }); setMenuFor(null) } },
+    { label: 'Mover a…', icon: <FolderPlusIcon />, onClick: () => { setDialog({ kind: 'moveCollection', col: c }); setMenuFor(null) } },
+    {
+      label: 'Fijar en accesos',
+      icon: <PinOutlineIcon />,
+      onClick: () => {
+        addShortcut({ kind: 'collection', subjectId: subject.id, folderId: c.folderId ?? undefined, collectionId: c.id, label: c.name })
+        setMenuFor(null)
+        notify('Fijado en accesos directos.')
+      },
+    },
+    {
+      label: 'Borrar',
+      icon: <TrashIcon />,
+      danger: true,
+      onClick: () => {
+        removeCollection(subject.id, c.id)
+        setMenuFor(null)
+        notify('Recopilación borrada.')
+      },
+    },
+  ]
+
+  const menuItemsFor = (key: string) => {
+    if (key.startsWith('c')) {
+      const c = collections.find((x) => `c${x.id}` === key)
+      return c ? collectionMenuItems(c) : null
+    }
+    const f = allFiles?.find((x) => `f${x.id}` === key)
+    return f ? fileMenuItems(f) : null
+  }
+
+  const dots = (key: string, label: string) => {
+    const items = menuFor === key ? menuItemsFor(key) : null
+    return (
+      <div className="relative">
+        <button
+          type="button"
+          onClick={() => setMenuFor(menuFor === key ? null : key)}
+          aria-label={label}
+          aria-expanded={menuFor === key}
+          className="flex h-8 w-8 items-center justify-center rounded-md text-ink/40 opacity-0 transition-opacity hover:bg-ink/[0.06] hover:text-ink group-hover:opacity-100 aria-expanded:opacity-100 group-focus-within:opacity-100 max-lg:opacity-100"
+        >
+          <DotsIcon className="h-4 w-4" />
+        </button>
+        <AnimatePresence>{items && <Menu onClose={() => setMenuFor(null)} items={items} />}</AnimatePresence>
+      </div>
+    )
+  }
+
+  /* ---------- Tarjetas de cuadrícula ---------- */
+
+  const fileCard = (f: RamoFile, mode: 'icons' | 'preview') => {
+    const key = `f${f.id}`
+    return (
+      <motion.div key={key} variants={revealRow} className="group relative rounded-lg p-2 transition-colors hover:bg-ink/[0.035]">
+        <button type="button" onClick={() => open(f, false)} className="flex w-full flex-col text-left">
+          <div
+            className={`flex w-full items-center justify-center overflow-hidden rounded-md bg-ink/[0.03] ${
+              mode === 'preview' ? 'h-[150px] p-2' : 'h-[76px]'
+            }`}
+          >
+            {mode === 'preview' ? (
+              <FileThumb file={f} />
+            ) : (
+              <span className="text-ink/40 [&>svg]:h-7 [&>svg]:w-7">{fileIcon(f)}</span>
+            )}
+          </div>
+          <span className="mt-2 line-clamp-1 text-[13px] font-medium text-ink">{f.name}</span>
+          <span className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-ink/45">
+            <span className="rounded bg-ink/[0.05] px-1 py-px font-medium text-ink/50">{fileKind(f.mime)}</span>
+            {mode === 'preview' && <span className="tabular-nums">{fileSize(f.size)}</span>}
+          </span>
+        </button>
+        <div className="absolute right-1.5 top-1.5">{dots(key, 'Opciones del archivo')}</div>
+      </motion.div>
+    )
+  }
+
+  const collectionCard = (c: Collection, mode: 'icons' | 'preview') => {
+    const key = `c${c.id}`
+    const clips = c.blocks.filter((b) => b.type === 'clip').length
+    return (
+      <motion.div key={key} variants={revealRow} className="group relative rounded-lg p-2 transition-colors hover:bg-ink/[0.035]">
+        <button type="button" onClick={() => onOpenCollection?.(c)} className="flex w-full flex-col text-left">
+          <div
+            className={`flex w-full items-center justify-center overflow-hidden rounded-md border border-ink/[0.06] bg-ink/[0.02] ${
+              mode === 'preview' ? 'h-[150px]' : 'h-[76px]'
+            }`}
+          >
+            <span className={`text-ink/35 ${mode === 'preview' ? '[&>svg]:h-9 [&>svg]:w-9' : '[&>svg]:h-7 [&>svg]:w-7'}`}>
+              <CollectionIcon />
+            </span>
+          </div>
+          <span className="mt-2 line-clamp-1 text-[13px] font-medium text-ink">{c.name}</span>
+          <span className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-ink/45">
+            <span className="rounded bg-ink/[0.05] px-1 py-px font-medium text-ink/50">Recopilación</span>
+            {mode === 'preview' && (
+              <span className="tabular-nums">
+                {clips} {clips === 1 ? 'recorte' : 'recortes'}
+              </span>
+            )}
+          </span>
+        </button>
+        <div className="absolute right-1.5 top-1.5">{dots(key, 'Opciones de la recopilación')}</div>
+      </motion.div>
+    )
+  }
+
+  const empty =
+    shownFiles && shownFiles.length === 0 && shownCollections.length === 0 && uploading.length === 0
+
   return (
     <div
       className="flex h-full flex-col"
@@ -283,9 +642,9 @@ export function RamoFiles({
         }}
       />
 
-      {/* Barra: buscar, nueva carpeta, subir */}
-      <div className="flex items-center gap-2">
-        <label className="flex h-9 flex-1 items-center gap-2 rounded-lg border border-ink/[0.1] px-3 focus-within:border-ink/30">
+      {/* Barra: buscar, vista, orden, nueva carpeta, subir */}
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex h-9 min-w-[150px] flex-1 items-center gap-2 rounded-lg border border-ink/[0.1] px-3 focus-within:border-ink/30">
           <SearchIcon className="h-4 w-4 shrink-0 text-ink/40" />
           <input
             value={query}
@@ -294,6 +653,8 @@ export function RamoFiles({
             className="min-w-0 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-ink/40"
           />
         </label>
+        <ViewToggle value={view} onChange={setView} />
+        <SortButton value={sort} onChange={setSort} />
         <button
           type="button"
           onClick={() => setDialog({ kind: 'newFolder' })}
@@ -313,252 +674,205 @@ export function RamoFiles({
 
       <div className="mt-5 min-h-0 flex-1 overflow-y-auto pb-6 [scrollbar-width:thin]">
         <GrowIn key={folderId ?? 'root'}>
-        {/* Carpetas */}
-        {shownFolders.length > 0 && (
-          <>
-            <h3 className="mb-3 text-[13px] font-semibold text-ink/45">Carpetas</h3>
-            <motion.div initial="initial" animate="animate" variants={stagger} className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
-              {shownFolders.map((f) => (
-                <motion.div key={f.id} variants={revealRow} className="group relative">
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.95 }}
-                    transition={SPRING.press}
-                    onClick={() => navigate({ name: 'ramo', id: subject.id, tab: 'archivos', folder: f.id })}
-                    className="flex w-full flex-col items-center rounded-xl p-3 text-center outline-none transition-colors hover:bg-ink/[0.04] focus-visible:bg-ink/[0.05]"
-                  >
-                    <span className="w-[76px] transition-transform duration-300 ease-out group-hover:-translate-y-0.5">
-                      <FolderArt rgb={folderRgb(subject.color)} sheets={Math.min(2, countIn(f.id))} />
-                    </span>
-                    <span className="mt-1.5 line-clamp-1 w-full text-[13.5px] font-medium text-ink">{f.name}</span>
-                    <span className="text-[12px] text-ink/45">{countIn(f.id)} {countIn(f.id) === 1 ? 'archivo' : 'archivos'}</span>
-                  </motion.button>
-                  <div className="absolute right-1.5 top-1.5">
-                    <button
+          {/* Carpetas: mismo diseño en las tres vistas */}
+          {shownFolders.length > 0 && (
+            <>
+              <h3 className="mb-3 text-[13px] font-semibold text-ink/45">Carpetas</h3>
+              <motion.div initial="initial" animate="animate" variants={stagger} className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
+                {shownFolders.map((f) => (
+                  <motion.div key={f.id} variants={revealRow} className="group relative">
+                    <motion.button
                       type="button"
-                      onClick={() => setMenuFor(menuFor === f.id ? null : f.id)}
-                      aria-label="Opciones de la carpeta"
-                      className="flex h-7 w-7 items-center justify-center rounded-md text-ink/45 opacity-0 transition-opacity hover:bg-ink/[0.07] hover:text-ink group-hover:opacity-100 aria-expanded:opacity-100"
-                      aria-expanded={menuFor === f.id}
+                      whileTap={{ scale: 0.95 }}
+                      transition={SPRING.press}
+                      onClick={() => navigate({ name: 'ramo', id: subject.id, tab: 'archivos', folder: f.id })}
+                      className="flex w-full flex-col items-center rounded-xl p-3 text-center outline-none transition-colors hover:bg-ink/[0.04] focus-visible:bg-ink/[0.05]"
                     >
-                      <DotsIcon className="h-4 w-4" />
-                    </button>
-                    <AnimatePresence>
-                      {menuFor === f.id && (
-                        <Menu
-                          onClose={() => setMenuFor(null)}
-                          items={[
-                            {
-                              label: 'Fijar en accesos',
-                              icon: <PinOutlineIcon />,
-                              onClick: () => {
-                                addShortcut({ kind: 'folder', subjectId: subject.id, folderId: f.id, label: f.name })
-                                setMenuFor(null)
-                                notify('Fijado en accesos directos.')
+                      <span className="w-[76px] transition-transform duration-300 ease-out group-hover:-translate-y-0.5">
+                        <FolderArt rgb={folderRgb(subject.color)} sheets={Math.min(2, countIn(f.id))} />
+                      </span>
+                      <span className="mt-1.5 line-clamp-1 w-full text-[13.5px] font-medium text-ink">{f.name}</span>
+                      <span className="text-[12px] text-ink/45">
+                        {countIn(f.id)} {countIn(f.id) === 1 ? 'archivo' : 'archivos'}
+                      </span>
+                    </motion.button>
+                    <div className="absolute right-1.5 top-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setMenuFor(menuFor === f.id ? null : f.id)}
+                        aria-label="Opciones de la carpeta"
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-ink/45 opacity-0 transition-opacity hover:bg-ink/[0.07] hover:text-ink group-hover:opacity-100 aria-expanded:opacity-100 max-lg:opacity-100"
+                        aria-expanded={menuFor === f.id}
+                      >
+                        <DotsIcon className="h-4 w-4" />
+                      </button>
+                      <AnimatePresence>
+                        {menuFor === f.id && (
+                          <Menu
+                            onClose={() => setMenuFor(null)}
+                            items={[
+                              {
+                                label: 'Fijar en accesos',
+                                icon: <PinOutlineIcon />,
+                                onClick: () => {
+                                  addShortcut({ kind: 'folder', subjectId: subject.id, folderId: f.id, label: f.name })
+                                  setMenuFor(null)
+                                  notify('Fijado en accesos directos.')
+                                },
                               },
-                            },
-                            {
-                              label: 'Renombrar',
-                              icon: <PencilIcon />,
-                              onClick: () => {
-                                setDialog({ kind: 'renameFolder', folder: f })
-                                setMenuFor(null)
+                              {
+                                label: 'Renombrar',
+                                icon: <PencilIcon />,
+                                onClick: () => {
+                                  setDialog({ kind: 'renameFolder', folder: f })
+                                  setMenuFor(null)
+                                },
                               },
-                            },
-                            {
-                              label: 'Borrar carpeta',
-                              icon: <TrashIcon />,
-                              danger: true,
-                              onClick: () => {
-                                setDialog({ kind: 'confirmFolder', folder: f })
-                                setMenuFor(null)
+                              {
+                                label: 'Borrar carpeta',
+                                icon: <TrashIcon />,
+                                danger: true,
+                                onClick: () => {
+                                  setDialog({ kind: 'confirmFolder', folder: f })
+                                  setMenuFor(null)
+                                },
                               },
-                            },
-                          ]}
-                        />
-                      )}
-                    </AnimatePresence>
-                  </div>
-                </motion.div>
-              ))}
-            </motion.div>
-          </>
-        )}
+                            ]}
+                          />
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  </motion.div>
+                ))}
+              </motion.div>
+            </>
+          )}
 
-        {/* Archivos */}
-        <h3 className={`mb-2 text-[13px] font-semibold text-ink/45 ${shownFolders.length > 0 ? 'mt-6' : ''}`}>Archivos</h3>
-        {loadError ? (
-          <p className="rounded-xl border border-ink/[0.08] px-4 py-5 text-center text-[14px] text-ink/55">{loadError}</p>
-        ) : !shownFiles ? (
-          <div className="space-y-1.5" aria-hidden>
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="h-12 animate-pulse rounded-lg bg-ink/[0.04]" />
-            ))}
-          </div>
-        ) : shownFiles.length === 0 && shownCollections.length === 0 && uploading.length === 0 ? (
-          <div
-            className={`rounded-xl border border-dashed px-4 py-10 text-center text-[13.5px] transition-colors ${
-              dragging ? 'border-ink/40 bg-ink/[0.04] text-ink' : 'border-ink/15 text-ink/45'
-            }`}
-          >
-            {q ? `Nada coincide con "${query.trim()}".` : 'Esta carpeta está vacía. Arrastra archivos aquí o usa "Subir archivo".'}
-          </div>
-        ) : (
-          <motion.div initial="initial" animate="animate" variants={stagger} className="overflow-hidden rounded-xl border border-ink/[0.07]">
-            <div className="grid grid-cols-[minmax(0,1fr)_170px_110px_40px] items-center bg-ink/[0.025] px-3 py-2 text-[12.5px] font-medium text-ink/45">
-              <span>Nombre</span>
-              <span>Modificado</span>
-              <span>Tamaño</span>
-              <span />
+          {/* Archivos */}
+          <h3 className={`mb-2 text-[13px] font-semibold text-ink/45 ${shownFolders.length > 0 ? 'mt-6' : ''}`}>Archivos</h3>
+          {loadError ? (
+            <p className="rounded-xl border border-ink/[0.08] px-4 py-5 text-center text-[14px] text-ink/55">{loadError}</p>
+          ) : !shownFiles ? (
+            <div className="space-y-1.5" aria-hidden>
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="h-12 animate-pulse rounded-lg bg-ink/[0.04]" />
+              ))}
             </div>
-            {uploading.map((u) => (
-              <div key={u.key} className="grid grid-cols-[minmax(0,1fr)_170px_110px_40px] items-center border-t border-ink/[0.06] px-3 py-2.5 text-[14px]">
-                <span className="flex min-w-0 items-center gap-2.5 text-ink/50">
-                  <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-ink/20 border-t-ink/60" />
-                  <span className="truncate">{u.name}</span>
-                </span>
-                <span className="text-ink/40">Subiendo…</span>
-                <span />
+          ) : empty ? (
+            <div
+              className={`rounded-xl border border-dashed px-4 py-10 text-center text-[13.5px] transition-colors ${
+                dragging ? 'border-ink/40 bg-ink/[0.04] text-ink' : 'border-ink/15 text-ink/45'
+              }`}
+            >
+              {q ? `Nada coincide con "${query.trim()}".` : 'Esta carpeta está vacía. Arrastra archivos aquí o usa "Subir archivo".'}
+            </div>
+          ) : view === 'list' ? (
+            /* ---------- Vista de lista (la de siempre) ---------- */
+            <motion.div initial="initial" animate="animate" variants={stagger} className="overflow-hidden rounded-xl border border-ink/[0.07]">
+              <div className="grid grid-cols-[minmax(0,1fr)_40px] items-center bg-ink/[0.025] px-3 py-2 text-[12.5px] font-medium text-ink/45 sm:grid-cols-[minmax(0,1fr)_170px_110px_40px]">
+                <span>Nombre</span>
+                <span className="hidden sm:block">Modificado</span>
+                <span className="hidden sm:block">Tamaño</span>
                 <span />
               </div>
-            ))}
-            {shownCollections.map((c) => (
-              <motion.div
-                variants={revealRow}
-                key={c.id}
-                className="group grid grid-cols-[minmax(0,1fr)_170px_110px_40px] items-center border-t border-ink/[0.06] px-3 text-[14px] transition-colors hover:bg-ink/[0.025]"
-                style={{ height: 48 }}
-              >
-                <button type="button" onClick={() => onOpenCollection?.(c)} className="flex min-w-0 items-center gap-2.5 py-2 text-left">
-                  <CollectionIcon className="h-[18px] w-[18px] shrink-0 text-ink/45" />
-                  <span className="truncate font-medium text-ink">{c.name}</span>
-                  <span className="shrink-0 rounded px-1.5 text-[11px] font-medium text-ink/40">Recopilación</span>
-                </button>
-                <span className="tabular-nums text-ink/55">{fmtDate(c.updatedAt)}</span>
-                <span className="tabular-nums text-ink/55">
-                  {c.blocks.filter((b) => b.type === 'clip').length} {c.blocks.filter((b) => b.type === 'clip').length === 1 ? 'recorte' : 'recortes'}
-                </span>
-                <div className="relative flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setMenuFor(menuFor === `c${c.id}` ? null : `c${c.id}`)}
-                    aria-label="Opciones de la recopilación"
-                    aria-expanded={menuFor === `c${c.id}`}
-                    className="flex h-8 w-8 items-center justify-center rounded-md text-ink/40 opacity-0 transition-opacity hover:bg-ink/[0.06] hover:text-ink group-hover:opacity-100 aria-expanded:opacity-100"
-                  >
-                    <DotsIcon className="h-4 w-4" />
-                  </button>
-                  <AnimatePresence>
-                    {menuFor === `c${c.id}` && (
-                      <Menu
-                        onClose={() => setMenuFor(null)}
-                        items={[
-                          { label: 'Abrir', icon: <CollectionIcon />, onClick: () => { onOpenCollection?.(c); setMenuFor(null) } },
-                          { label: 'Abrir al lado', icon: <LayoutTwoIcon />, onClick: () => { onOpenCollection?.(c, true); setMenuFor(null) } },
-                          { label: 'Renombrar', icon: <PencilIcon />, onClick: () => { setDialog({ kind: 'renameCollection', col: c }); setMenuFor(null) } },
-                          { label: 'Mover a…', icon: <FolderPlusIcon />, onClick: () => { setDialog({ kind: 'moveCollection', col: c }); setMenuFor(null) } },
-                          {
-                            label: 'Fijar en accesos',
-                            icon: <PinOutlineIcon />,
-                            onClick: () => {
-                              addShortcut({ kind: 'collection', subjectId: subject.id, folderId: c.folderId ?? undefined, collectionId: c.id, label: c.name })
-                              setMenuFor(null)
-                              notify('Fijado en accesos directos.')
-                            },
-                          },
-                          {
-                            label: 'Borrar',
-                            icon: <TrashIcon />,
-                            danger: true,
-                            onClick: () => {
-                              removeCollection(subject.id, c.id)
-                              setMenuFor(null)
-                              notify('Recopilación borrada.')
-                            },
-                          },
-                        ]}
-                      />
-                    )}
-                  </AnimatePresence>
+              {uploading.map((u) => (
+                <div key={u.key} className="grid grid-cols-[minmax(0,1fr)_40px] items-center border-t border-ink/[0.06] px-3 py-2.5 text-[14px] sm:grid-cols-[minmax(0,1fr)_170px_110px_40px]">
+                  <span className="flex min-w-0 items-center gap-2.5 text-ink/50">
+                    <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-ink/20 border-t-ink/60" />
+                    <span className="truncate">{u.name}</span>
+                  </span>
+                  <span className="hidden text-ink/40 sm:block">Subiendo…</span>
+                  <span className="hidden sm:block" />
+                  <span className="hidden sm:block" />
                 </div>
-              </motion.div>
-            ))}
-            <AnimatePresence>
-              {shownFiles.map((f) => (
+              ))}
+              {sortedCollections.map((c) => (
                 <motion.div
-                  key={f.id}
-                  layout
                   variants={revealRow}
-                  exit={{ opacity: 0, height: 0, transition: SPRING.soft }}
-                  className={`group grid grid-cols-[minmax(0,1fr)_170px_110px_40px] items-center border-t border-ink/[0.06] px-3 text-[14px] transition-colors hover:bg-ink/[0.025] ${
-                    f.id === highlightFile ? 'bg-ink/[0.04]' : ''
-                  }`}
+                  key={c.id}
+                  className="group grid grid-cols-[minmax(0,1fr)_40px] items-center border-t border-ink/[0.06] px-3 text-[14px] transition-colors hover:bg-ink/[0.025] sm:grid-cols-[minmax(0,1fr)_170px_110px_40px]"
                   style={{ height: 48 }}
                 >
-                  <button type="button" onClick={() => open(f, false)} className="flex min-w-0 items-center gap-2.5 py-2 text-left">
-                    <FileTextIcon className="h-[18px] w-[18px] shrink-0 text-ink/45" />
-                    <span className="truncate font-medium text-ink">{f.name}</span>
-                    <span className="shrink-0 rounded px-1.5 text-[11px] font-medium text-ink/40">{fileKind(f.mime)}</span>
+                  <button type="button" onClick={() => onOpenCollection?.(c)} className="flex min-w-0 items-center gap-2.5 py-2 text-left">
+                    <CollectionIcon className="h-[18px] w-[18px] shrink-0 text-ink/45" />
+                    <span className="truncate font-medium text-ink">{c.name}</span>
+                    <span className="shrink-0 rounded px-1.5 text-[11px] font-medium text-ink/40">Recopilación</span>
                   </button>
-                  <span className="tabular-nums text-ink/55">{fmtDate(f.created_at)}</span>
-                  <span className="tabular-nums text-ink/55">{fileSize(f.size)}</span>
-                  <div className="relative flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => setMenuFor(menuFor === `f${f.id}` ? null : `f${f.id}`)}
-                      aria-label="Opciones del archivo"
-                      aria-expanded={menuFor === `f${f.id}`}
-                      className="flex h-8 w-8 items-center justify-center rounded-md text-ink/40 opacity-0 transition-opacity hover:bg-ink/[0.06] hover:text-ink group-hover:opacity-100 aria-expanded:opacity-100"
-                    >
-                      <DotsIcon className="h-4 w-4" />
-                    </button>
-                    <AnimatePresence>
-                      {menuFor === `f${f.id}` && (
-                        <Menu
-                          onClose={() => setMenuFor(null)}
-                          items={[
-                            { label: 'Abrir', icon: <FileTextIcon />, onClick: () => { void open(f, false); setMenuFor(null) } },
-                            ...(onOpenFile && viewable(f)
-                              ? [{ label: 'Abrir al lado', icon: <LayoutTwoIcon />, onClick: () => { onOpenFile(f, true); setMenuFor(null) } }]
-                              : []),
-                            { label: 'Descargar', icon: <DownloadIcon />, onClick: () => { void open(f, true); setMenuFor(null) } },
-                            { label: 'Renombrar', icon: <PencilIcon />, onClick: () => { setDialog({ kind: 'renameFile', file: f }); setMenuFor(null) } },
-                            { label: 'Mover a…', icon: <FolderPlusIcon />, onClick: () => { setDialog({ kind: 'move', file: f }); setMenuFor(null) } },
-                            {
-                              label: 'Fijar en accesos',
-                              icon: <PinOutlineIcon />,
-                              onClick: () => {
-                                addShortcut({ kind: 'file', subjectId: subject.id, folderId: f.folder_id ?? undefined, fileId: f.id, label: f.name })
-                                setMenuFor(null)
-                                notify('Fijado en accesos directos.')
-                              },
-                            },
-                            { label: 'Borrar', icon: <TrashIcon />, danger: true, onClick: () => { void act(() => deleteFile(f.id), 'Archivo borrado.'); setMenuFor(null) } },
-                          ]}
-                        />
-                      )}
-                    </AnimatePresence>
-                  </div>
+                  <span className="hidden tabular-nums text-ink/55 sm:block">{fmtDate(c.updatedAt)}</span>
+                  <span className="hidden tabular-nums text-ink/55 sm:block">
+                    {c.blocks.filter((b) => b.type === 'clip').length} {c.blocks.filter((b) => b.type === 'clip').length === 1 ? 'recorte' : 'recortes'}
+                  </span>
+                  <div className="relative flex justify-end">{dots(`c${c.id}`, 'Opciones de la recopilación')}</div>
                 </motion.div>
               ))}
-            </AnimatePresence>
-          </motion.div>
-        )}
-        {summary && (
-          <p className="mt-3 text-[12px] text-ink/40">
-            {fileSize(summary.used) || '0 KB'} de {fileSize(summary.quota)} usados en tus ramos.
-          </p>
-        )}
+              <AnimatePresence>
+                {(sortedFiles ?? []).map((f) => (
+                  <motion.div
+                    key={f.id}
+                    layout
+                    variants={revealRow}
+                    exit={{ opacity: 0, height: 0, transition: SPRING.soft }}
+                    className={`group grid grid-cols-[minmax(0,1fr)_40px] items-center border-t border-ink/[0.06] px-3 text-[14px] transition-colors hover:bg-ink/[0.025] sm:grid-cols-[minmax(0,1fr)_170px_110px_40px] ${
+                      f.id === highlightFile ? 'bg-ink/[0.04]' : ''
+                    }`}
+                    style={{ height: 48 }}
+                  >
+                    <button type="button" onClick={() => open(f, false)} className="flex min-w-0 items-center gap-2.5 py-2 text-left">
+                      <FileTextIcon className="h-[18px] w-[18px] shrink-0 text-ink/45" />
+                      <span className="truncate font-medium text-ink">{f.name}</span>
+                      <span className="shrink-0 rounded px-1.5 text-[11px] font-medium text-ink/40">{fileKind(f.mime)}</span>
+                    </button>
+                    <span className="hidden tabular-nums text-ink/55 sm:block">{fmtDate(f.created_at)}</span>
+                    <span className="hidden tabular-nums text-ink/55 sm:block">{fileSize(f.size)}</span>
+                    <div className="relative flex justify-end">{dots(`f${f.id}`, 'Opciones del archivo')}</div>
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            </motion.div>
+          ) : (
+            /* ---------- Vista de iconos / previsualización ---------- */
+            <motion.div
+              initial="initial"
+              animate="animate"
+              variants={stagger}
+              className={`grid gap-1 ${
+                view === 'preview' ? 'grid-cols-[repeat(auto-fill,minmax(168px,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(124px,1fr))]'
+              }`}
+            >
+              {sortedCollections.map((c) => collectionCard(c, view === 'preview' ? 'preview' : 'icons'))}
+              {uploading.map((u) => (
+                <div key={u.key} className="rounded-lg p-2">
+                  <div
+                    className={`flex w-full items-center justify-center rounded-md bg-ink/[0.03] ${
+                      view === 'preview' ? 'h-[150px]' : 'h-[76px]'
+                    }`}
+                  >
+                    <span className="h-5 w-5 animate-spin rounded-full border-2 border-ink/20 border-t-ink/60" />
+                  </div>
+                  <p className="mt-2 line-clamp-1 text-[13px] text-ink/50">{u.name}</p>
+                </div>
+              ))}
+              {(sortedFiles ?? []).map((f) => fileCard(f, view === 'preview' ? 'preview' : 'icons'))}
+            </motion.div>
+          )}
+
+          {summary && (
+            <p className="mt-3 text-[12px] text-ink/40">
+              {fileSize(summary.used) || '0 KB'} de {fileSize(summary.quota)} usados en tus ramos.
+            </p>
+          )}
         </GrowIn>
       </div>
 
       <AnimatePresence>
         {dialog?.kind === 'newFolder' && <Prompt key="nf" title="Nueva carpeta" initial="" cta="Crear" onCancel={() => setDialog(null)} onDone={doDialog} />}
-        {dialog?.kind === 'renameFolder' && <Prompt key="rf" title="Renombrar carpeta" initial={dialog.folder.name} cta="Guardar" onCancel={() => setDialog(null)} onDone={doDialog} />}
-        {dialog?.kind === 'renameFile' && <Prompt key="rfi" title="Renombrar archivo" initial={dialog.file.name} cta="Guardar" onCancel={() => setDialog(null)} onDone={doDialog} />}
-        {dialog?.kind === 'confirmFolder' && (
-          <ConfirmDelete key="cf" folder={dialog.folder} onCancel={() => setDialog(null)} onConfirm={() => doDialog()} />
+        {dialog?.kind === 'renameFolder' && (
+          <Prompt key="rf" title="Renombrar carpeta" initial={dialog.folder.name} cta="Guardar" onCancel={() => setDialog(null)} onDone={doDialog} />
         )}
+        {dialog?.kind === 'renameFile' && (
+          <Prompt key="rfi" title="Renombrar archivo" initial={dialog.file.name} cta="Guardar" onCancel={() => setDialog(null)} onDone={doDialog} />
+        )}
+        {dialog?.kind === 'confirmFolder' && <ConfirmDelete key="cf" folder={dialog.folder} onCancel={() => setDialog(null)} onConfirm={() => doDialog()} />}
         {dialog?.kind === 'renameCollection' && (
           <Prompt key="rc" title="Renombrar recopilación" initial={dialog.col.name} cta="Guardar" onCancel={() => setDialog(null)} onDone={doDialog} />
         )}

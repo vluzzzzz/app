@@ -2,16 +2,25 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
 /**
- * Preferencias de los avisos de la campana. Viven en este equipo
- * (localStorage) y se aplican en la barra superior.
+ * Preferencias locales del explorador de archivos y de los avisos de la
+ * campana. Viven en este equipo (localStorage).
  */
+export type FilesView = 'list' | 'icons' | 'preview'
+export type FilesSort = 'name' | 'date' | 'size' | 'type'
+
 type State = {
+  /** Cómo se muestran los archivos dentro de un ramo. */
+  filesView: FilesView
+  /** Orden inicial de los archivos. */
+  filesSort: FilesSort
   /** Con cuántos días de anticipación avisar las evaluaciones. */
   notifyDays: 1 | 3 | 7
   /** Incluir tareas atrasadas y para hoy en la campana. */
   notifyTasks: boolean
   /** Mostrar evaluaciones próximas en la campana. */
   notifyEvents: boolean
+  setFilesView: (v: FilesView) => void
+  setFilesSort: (v: FilesSort) => void
   setNotifyDays: (v: 1 | 3 | 7) => void
   setNotifyTasks: (v: boolean) => void
   setNotifyEvents: (v: boolean) => void
@@ -20,9 +29,13 @@ type State = {
 export const useSettingsStore = create<State>()(
   persist(
     (set) => ({
+      filesView: 'list',
+      filesSort: 'date',
       notifyDays: 3,
       notifyTasks: true,
       notifyEvents: true,
+      setFilesView: (filesView) => set({ filesView }),
+      setFilesSort: (filesSort) => set({ filesSort }),
       setNotifyDays: (notifyDays) => set({ notifyDays }),
       setNotifyTasks: (notifyTasks) => set({ notifyTasks }),
       setNotifyEvents: (notifyEvents) => set({ notifyEvents }),
