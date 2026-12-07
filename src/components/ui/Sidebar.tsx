@@ -23,12 +23,10 @@ import {
   FolderOutlineIcon,
   HomeFilledIcon,
   HomeIcon,
-  MoonIcon,
   PencilIcon,
   PlusIcon,
   SettingsIcon,
   SidebarIcon,
-  SunIcon,
   UsersIcon,
 } from './Icons'
 
@@ -315,8 +313,6 @@ export function Sidebar({
   const subjects = useAppStore((s) => s.subjects)
   const chats = useAppStore((s) => s.chats)
   const shortcuts = useAppStore((s) => s.shortcuts)
-  const theme = useAppStore((s) => s.theme)
-  const setTheme = useAppStore((s) => s.setTheme)
   const openChat = useAppStore((s) => s.openChat)
   const deleteChat = useAppStore((s) => s.deleteChat)
   const clearChat = useAppStore((s) => s.clearChat)
@@ -628,7 +624,7 @@ export function Sidebar({
         )}
       </nav>
 
-      {/* Ajustes, tema y perfil */}
+      {/* Ajustes y perfil */}
       <div className={`shrink-0 border-t border-ink/[0.06] py-2.5 ${collapsed ? 'px-2' : 'px-2.5'}`}>
         <Row
           collapsed={collapsed}
@@ -636,25 +632,6 @@ export function Sidebar({
           label="Ajustes"
           active={route.name === 'settings'}
           onClick={() => navigate({ name: 'settings' })}
-          trail={
-            <span className="mr-1 flex items-center rounded-md bg-ink/[0.05] p-0.5" role="group" aria-label="Tema">
-              {(['light', 'dark'] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setTheme(t)}
-                  aria-pressed={theme === t}
-                  aria-label={t === 'light' ? 'Tema claro' : 'Tema oscuro'}
-                  title={t === 'light' ? 'Tema claro' : 'Tema oscuro'}
-                  className={`flex h-6 w-7 items-center justify-center rounded-[5px] transition-colors ${
-                    theme === t ? 'bg-[rgb(var(--card))] text-ink shadow-[0_1px_2px_rgb(0_0_0/0.12)]' : 'text-ink/45 hover:text-ink'
-                  }`}
-                >
-                  {t === 'light' ? <SunIcon className="h-3.5 w-3.5" /> : <MoonIcon className="h-3.5 w-3.5" />}
-                </button>
-              ))}
-            </span>
-          }
         />
         <div className={`mt-1.5 flex items-center rounded-lg ${collapsed ? 'justify-center' : 'gap-2.5 pl-1.5'}`}>
           <button
