@@ -7,18 +7,22 @@ import { useSocial } from '../../features/social/store'
 import { avatarSrc } from '../../lib/avatars'
 import { FolderGlyph, folderRgb } from '../../features/subjects/FolderArt'
 import { Reveal, revealRow } from './Reveal'
+import { SPRING } from '../../lib/motion'
 import {
   CalculatorIcon,
   CalendarIcon,
   ChatBubbleIcon,
   ChevronDown,
+  CalendarFilledIcon,
   ChevronRight,
+  ClockFilledIcon,
   ClockIcon,
   CloseIcon,
   CollectionIcon,
   DotsIcon,
   FileTextIcon,
   FolderOutlineIcon,
+  HomeFilledIcon,
   HomeIcon,
   MoonIcon,
   PencilIcon,
@@ -85,6 +89,43 @@ function Branch({ depth, last, lead, children }: { depth: number; last: boolean;
   )
 }
 
+type NavName = 'inicio' | 'calendario' | 'horario' | 'comunidad' | 'ajustes'
+
+function UsersFilledIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor">
+      <circle cx="9.5" cy="8" r="3.6" />
+      <path d="M2.8 19.2c0-3.3 2.9-5.7 6.7-5.7s6.7 2.4 6.7 5.7c0 .6-.5 1-1 1H3.8c-.6 0-1-.4-1-1z" />
+      <circle cx="16.8" cy="8.6" r="2.7" opacity="0.6" />
+      <path d="M17.6 13.6c2.4.3 4 2.2 4 4.6 0 .5-.4.9-.9.9h-3.3c.1-.3.1-.6.1-.9 0-1.7-.7-3.3-1.9-4.4.7-.2 1.3-.2 2-.2z" opacity="0.6" />
+    </svg>
+  )
+}
+
+/** Ícono de las secciones principales en duotono: silueta rellena tenue detrás del outline. */
+function NavGlyph({ name }: { name: NavName }) {
+  const outline =
+    name === 'inicio' ? <HomeIcon /> : name === 'calendario' ? <CalendarIcon /> : name === 'horario' ? <ClockIcon /> : name === 'comunidad' ? <UsersIcon /> : <SettingsIcon />
+  const filled =
+    name === 'inicio' ? (
+      <HomeFilledIcon />
+    ) : name === 'calendario' ? (
+      <CalendarFilledIcon />
+    ) : name === 'horario' ? (
+      <ClockFilledIcon />
+    ) : name === 'comunidad' ? (
+      <UsersFilledIcon />
+    ) : (
+      <SettingsIcon />
+    )
+  return (
+    <span className="relative flex h-[18px] w-[18px] items-center justify-center [&>svg]:absolute [&>svg]:h-[18px] [&>svg]:w-[18px]">
+      <span className="absolute inset-0 opacity-[0.22] [&>svg]:h-[18px] [&>svg]:w-[18px]">{filled}</span>
+      {outline}
+    </span>
+  )
+}
+
 /** Fila de la barra: ícono + texto, con su estado activo. */
 function Row({
   icon,
@@ -109,27 +150,35 @@ function Row({
 }) {
   return (
     <div
-      className={`group relative flex h-8 items-center rounded-lg text-[13.5px] transition-colors ${
-        active ? 'bg-ink/[0.075] font-medium text-ink' : 'text-ink/70 hover:bg-ink/[0.045] hover:text-ink'
+      className={`group relative flex h-[34px] items-center rounded-[9px] text-[13.5px] transition-colors duration-200 ${
+        active ? 'font-semibold text-surface' : 'text-ink/70 hover:bg-ink/[0.045] hover:text-ink'
       }`}
       style={collapsed ? undefined : { paddingLeft: 6 + depth * INDENT }}
     >
-      {!collapsed && <span className="flex w-4 shrink-0 items-center justify-center">{lead}</span>}
+      {/* La selección es una pieza que flota y se desliza de una fila a otra. */}
+      {active && (
+        <motion.span
+          layoutId="sidebar-pill"
+          transition={SPRING.soft}
+          className="absolute inset-0 rounded-[9px] raised bg-ink"
+        />
+      )}
+      {!collapsed && <span className="relative flex w-4 shrink-0 items-center justify-center">{lead}</span>}
       <button
         type="button"
         onClick={onClick}
         title={title ?? label}
         aria-current={active ? 'page' : undefined}
-        className={`flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ink/25 ${
+        className={`relative flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ink/25 ${
           collapsed ? 'justify-center' : 'pl-1 pr-2'
         }`}
       >
-        <span className={`flex shrink-0 items-center justify-center [&>svg]:h-[18px] [&>svg]:w-[18px] ${active ? 'text-ink' : 'text-ink/55'}`}>
+        <span className={`flex shrink-0 items-center justify-center [&>svg]:h-[18px] [&>svg]:w-[18px] ${active ? 'text-surface' : 'text-ink/55'}`}>
           {icon}
         </span>
         {!collapsed && <span className="min-w-0 flex-1 truncate text-left">{label}</span>}
       </button>
-      {!collapsed && trail}
+      {!collapsed && <span className="relative flex items-center">{trail}</span>}
     </div>
   )
 }
@@ -222,7 +271,7 @@ function FolderBranch({
           <Branch key={f.id} depth={depth} last={last} lead={kids}>
             <Row
               depth={depth}
-              icon={<FolderOutlineIcon />}
+              icon={<FolderGlyph rgb={folderRgb(s.color)} soft />}
               label={f.name}
               active={active}
               lead={kids ? <Disclosure open={isOpen} onClick={() => toggle(f.id)} label={f.name} /> : null}
@@ -378,12 +427,12 @@ export function Sidebar({
 
       <nav className={`min-h-0 flex-1 overflow-y-auto pb-3 [scrollbar-width:thin] ${collapsed ? 'px-2' : 'px-2.5'}`}>
         <div className="space-y-px">
-          <Row collapsed={collapsed} icon={<HomeIcon />} label="Inicio" active={onHome} onClick={() => navigate({ name: 'inicio' })} />
-          <Row collapsed={collapsed} icon={<CalendarIcon />} label="Calendario" active={route.name === 'calendario'} onClick={() => navigate({ name: 'calendario' })} />
-          <Row collapsed={collapsed} icon={<ClockIcon />} label="Horario" active={route.name === 'horario'} onClick={() => navigate({ name: 'horario' })} />
+          <Row collapsed={collapsed} icon={<NavGlyph name="inicio" />} label="Inicio" active={onHome} onClick={() => navigate({ name: 'inicio' })} />
+          <Row collapsed={collapsed} icon={<NavGlyph name="calendario" />} label="Calendario" active={route.name === 'calendario'} onClick={() => navigate({ name: 'calendario' })} />
+          <Row collapsed={collapsed} icon={<NavGlyph name="horario" />} label="Horario" active={route.name === 'horario'} onClick={() => navigate({ name: 'horario' })} />
           <Row
             collapsed={collapsed}
-            icon={<UsersIcon />}
+            icon={<NavGlyph name="comunidad" />}
             label="Comunidad"
             active={collapsed && inCommunity}
             lead={<Disclosure open={communityOpen} onClick={() => toggleOpen('comunidad')} label="Comunidad" />}
@@ -586,7 +635,7 @@ export function Sidebar({
       <div className={`shrink-0 border-t border-ink/[0.06] py-2.5 ${collapsed ? 'px-2' : 'px-2.5'}`}>
         <Row
           collapsed={collapsed}
-          icon={<SettingsIcon />}
+          icon={<NavGlyph name="ajustes" />}
           label="Ajustes"
           active={route.name === 'settings'}
           onClick={() => navigate({ name: 'settings' })}
