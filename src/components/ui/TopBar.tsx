@@ -3,7 +3,9 @@ import { AnimatePresence, motion } from 'framer-motion'
 import type { Route } from '../../App'
 import type { Task } from '../../lib/types'
 import { useAppStore } from '../../store/useAppStore'
+import { useSettingsStore } from '../../store/useSettingsStore'
 import { useSocial } from '../../features/social/store'
+import { settingsSection } from '../../features/settings/catalog'
 import { accentRgb } from '../../lib/accents'
 import { SPRING } from '../../lib/motion'
 import { DAY_NAMES, eventsOn, toDateKey, weekday } from '../../lib/schedule'
@@ -20,8 +22,8 @@ import {
   SearchIcon,
 } from './Icons'
 
-/** Días hacia adelante que mira la campana. */
-const NOTIFY_DAYS = 3
+/** Días hacia adelante que mira la campana (se ajusta en Ajustes). */
+const DEFAULT_NOTIFY_DAYS = 3
 
 const PAGES: { label: string; route: Route }[] = [
   { label: 'Inicio', route: { name: 'inicio' } },
@@ -158,7 +160,9 @@ function crumbsOf(route: Route, ctx: { subjects: ReturnType<typeof useAppStore.g
     case 'brods':
       return [home, { label: 'Comunidad', go: { name: 'muro' } }, { label: route.name[0].toUpperCase() + route.name.slice(1) }]
     case 'settings':
-      return [home, { label: 'Ajustes' }]
+      return route.section && settingsSection(route.section)
+        ? [home, { label: 'Ajustes', go: { name: 'settings' } }, { label: settingsSection(route.section)!.label }]
+        : [home, { label: 'Ajustes' }]
     case 'profile':
       return [home, { label: 'Perfil' }]
     case 'nuevo-ramo':
@@ -196,6 +200,9 @@ export function TopBar({ route, navigate }: { route: Route; navigate: (r: Route)
   const tasks = useAppStore((s) => s.tasks)
   const events = useAppStore((s) => s.events)
   const unread = useSocial((s) => s.unread)
+  const notifyDays = useSettingsStore((s) => s.notifyDays)
+  const notifyTasks = useSettingsStore((s) => s.notifyTasks)
+  const notifyEvents = useSettingsStore((s) => s.notifyEvents)
 
   const [panel, setPanel] = useState<'search' | 'bell' | null>(null)
   const [query, setQuery] = useState('')
@@ -266,10 +273,10 @@ export function TopBar({ route, navigate }: { route: Route; navigate: (r: Route)
   const now = new Date()
   const todayKey = toDateKey(now)
   const pending = tasks.filter((t) => !t.done)
-  const overdue = pending.filter((t) => t.date && t.date < todayKey)
-  const dueToday = pending.filter((t) => t.date === todayKey)
+  const overdue = notifyTasks ? pending.filter((t) => t.date && t.date < todayKey) : []
+  const dueToday = notifyTasks ? pending.filter((t) => t.date === todayKey) : []
   const soon: { id: string; title: string; subject?: string; when: string }[] = []
-  for (let i = 0; i < NOTIFY_DAYS; i++) {
+  for (let i = 0; notifyEvents && i < (notifyDays || DEFAULT_NOTIFY_DAYS); i++) {
     const d = new Date(now)
     d.setDate(now.getDate() + i)
     for (const e of eventsOn(events, toDateKey(d))) {

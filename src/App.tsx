@@ -5,6 +5,8 @@ import { ErrorBoundary } from './components/ErrorBoundary'
 import { TabBar, type TabId } from './components/ui/TabBar'
 import { Sidebar } from './components/ui/Sidebar'
 import { TopBar } from './components/ui/TopBar'
+import { SettingsSidebar } from './features/settings/SettingsSidebar'
+import { type SettingsSectionId } from './features/settings/catalog'
 import { AppMenuSheet } from './components/ui/AppMenuSheet'
 import { ChatDock } from './features/chat/ChatDock'
 import { useIsDesktop } from './lib/useIsDesktop'
@@ -38,7 +40,7 @@ export type Route =
   | { name: 'calculadora'; add?: boolean; id?: string }
   | { name: 'horario' }
   | { name: 'calendario' }
-  | { name: 'settings' }
+  | { name: 'settings'; section?: SettingsSectionId }
   | { name: 'chat'; id?: string }
   | { name: 'profile' }
   | { name: 'subject'; id: string }
@@ -218,7 +220,16 @@ export default function App() {
       <>
       <div className="h-full lg:flex lg:bg-[rgb(var(--frame))] lg:transition-colors lg:duration-500">
         {/* Montaje EXCLUYENTE: barra lateral (PC) o TabBar (celu), nunca ambos. */}
-        {isDesktop && <Sidebar route={route} navigate={nav} onOpenMenu={() => setMenuOpen(true)} />}
+        {isDesktop &&
+          (route.name === 'settings' ? (
+            <SettingsSidebar
+              section={route.section ?? 'general'}
+              onOpen={(section) => nav({ name: 'settings', section })}
+              onBack={() => nav({ name: 'inicio' })}
+            />
+          ) : (
+            <Sidebar route={route} navigate={nav} onOpenMenu={() => setMenuOpen(true)} />
+          ))}
 
         {/* En PC el contenido va en un panel con borde y radio chico, apoyado sobre el marco. */}
         <div className="mx-auto flex h-full w-full max-w-md flex-col lg:my-2 lg:mr-2 lg:h-auto lg:min-w-0 lg:max-w-none lg:flex-1 lg:overflow-hidden lg:rounded-[12px] lg:bg-surface lg:shadow-[0_0_0_1px_rgb(var(--card-brd)/0.07),0_1px_3px_rgb(0_0_0/0.05),0_8px_24px_-12px_rgb(0_0_0/0.12)]">
@@ -256,7 +267,9 @@ export default function App() {
                 ))}
               {route.name === 'horario' && <Horario />}
               {route.name === 'calendario' && <Calendario />}
-              {route.name === 'settings' && <Settings navigate={nav} />}
+              {route.name === 'settings' && (
+                <Settings navigate={nav} section={route.section} />
+              )}
               {route.name === 'profile' && <ProfilePage navigate={nav} />}
               {route.name === 'muro' && <Muro navigate={nav} />}
               {route.name === 'mensajes' && <Mensajes navigate={nav} startWith={route.uid} />}
@@ -287,7 +300,7 @@ export default function App() {
         {/* En el Inicio de PC ya está el chat: el panel y su botón solo van en las demás páginas. */}
         {isDesktop && (
           <ChatDock
-            open={chatOpen && route.name !== 'inicio'}
+            open={chatOpen && route.name !== 'inicio' && route.name !== 'settings'}
             onClose={() => setChatDock(false)}
             context={route.name === 'ramo' ? route.id : undefined}
           />
@@ -295,7 +308,7 @@ export default function App() {
 
         {/* Botón flotante de Brody (solo PC): el panel "crece" desde aquí.
             Se oculta mientras el panel está abierto para no taparlo. */}
-        {isDesktop && route.name !== 'inicio' && (
+        {isDesktop && route.name !== 'inicio' && route.name !== 'settings' && (
           <motion.button
             type="button"
             onClick={() => setChatDock(true)}
