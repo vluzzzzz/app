@@ -624,16 +624,9 @@ export function Sidebar({
         )}
       </nav>
 
-      {/* Ajustes y perfil */}
+      {/* Perfil y ajustes */}
       <div className={`shrink-0 border-t border-ink/[0.06] py-2.5 ${collapsed ? 'px-2' : 'px-2.5'}`}>
-        <Row
-          collapsed={collapsed}
-          icon={<NavGlyph name="ajustes" />}
-          label="Ajustes"
-          active={route.name === 'settings'}
-          onClick={() => navigate({ name: 'settings' })}
-        />
-        <div className={`mt-1.5 flex items-center rounded-lg ${collapsed ? 'justify-center' : 'gap-2.5 pl-1.5'}`}>
+        <div className={`flex items-center rounded-lg ${collapsed ? 'justify-center' : 'gap-2.5 pl-1.5'}`}>
           <button
             type="button"
             onClick={() => navigate({ name: 'profile' })}
