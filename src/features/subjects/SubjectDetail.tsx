@@ -22,11 +22,14 @@ export function SubjectDetail({
   id,
   navigate,
   embedded = false,
+  inRamo = false,
 }: {
   id: string
   navigate: (r: Route) => void
   /** Modo PC: incrustado como panel derecho de la Calculadora (sin volver ni scroller propio). */
   embedded?: boolean
+  /** Celular: dentro del ramo, que ya muestra el nombre y el volver arriba. */
+  inRamo?: boolean
 }) {
   const subject = useAppStore((s) => s.subjects.find((x) => x.id === id))
   const removeSubject = useAppStore((s) => s.removeSubject)
@@ -45,7 +48,7 @@ export function SubjectDetail({
   }
 
   useEffect(() => {
-    if (!subject) navigate({ name: 'calculadora' })
+    if (!subject) navigate({ name: 'ramos' })
   }, [subject, navigate])
 
   if (!subject) return null
@@ -62,7 +65,7 @@ export function SubjectDetail({
   function handleDelete() {
     if (confirm(`¿Eliminar "${subject!.name}"? Esta acción no se puede deshacer.`)) {
       removeSubject(id)
-      navigate({ name: 'calculadora' })
+      navigate({ name: 'ramos' })
     }
   }
 
@@ -100,11 +103,12 @@ export function SubjectDetail({
     >
       <div className={embedded ? '' : 'lg:mx-auto lg:max-w-3xl'}>
       {/* Header */}
+      {!inRamo && (
       <header className={`mb-5 flex items-center ${embedded ? 'justify-end' : 'justify-between'}`}>
         {!embedded && (
           <motion.button
             whileTap={{ scale: 0.9 }}
-            onClick={() => navigate({ name: 'calculadora' })}
+            onClick={() => navigate({ name: 'ramos' })}
             className="glass rounded-2xl p-2.5 text-ink/80"
           >
             <ChevronLeft className="h-5 w-5" />
@@ -119,10 +123,14 @@ export function SubjectDetail({
         </motion.button>
       </header>
 
+      )}
+
       {/* Título */}
+      {!inRamo && (
       <div className="mb-4">
         <h1 className="truncate text-[26px] font-bold text-ink">{subject.name}</h1>
       </div>
+      )}
 
       {/* Resumen: promedio + necesitas + barra (línea de color a la izquierda) */}
       <div className="glass relative mb-5 overflow-hidden rounded-2xl p-5 pl-6">

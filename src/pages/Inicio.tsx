@@ -61,7 +61,7 @@ function InicioMobile({ navigate }: { navigate: (r: Route) => void }) {
     return d
   })
 
-  const goAddRamo = () => navigate({ name: 'calculadora', add: true })
+  const goAddRamo = () => navigate({ name: 'ramos', add: true })
 
   // Próxima clase de hoy (si hay horario) — se muestra dentro del carrusel.
   const next = nextClassToday(classes, now)

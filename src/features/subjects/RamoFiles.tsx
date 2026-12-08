@@ -53,7 +53,7 @@ const fmtDate = (iso: string) => {
   const d = new Date(iso)
   return `${d.getDate()} ${MONTH_NAMES[d.getMonth()].slice(0, 3).toLowerCase()} ${d.getFullYear()}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
-const childFolders = (folders: RamoFolder[], parentId: string | null) => folders.filter((f) => f.parentId === parentId)
+export const childFolders = (folders: RamoFolder[], parentId: string | null) => folders.filter((f) => f.parentId === parentId)
 
 /** Menú contextual de un botón "...": sale del botón y no lo corta la tabla. */
 function Menu({
@@ -87,7 +87,7 @@ function Menu({
 /* ---------- Miniaturas reales para la vista de previsualización ---------- */
 
 /** Icono monocromo según el formato del archivo. */
-function fileIcon(f: RamoFile) {
+export function fileIcon(f: RamoFile) {
   if (f.mime === 'application/pdf') return <FileTextIcon />
   if (f.mime.startsWith('image/')) return <ImageIcon />
   if (f.mime.includes('presentation') || f.mime.includes('powerpoint')) return <SlidesIcon />
@@ -122,7 +122,7 @@ function useNearView<T extends HTMLElement>() {
 }
 
 /** Miniatura real: primera página del PDF, la imagen, o el icono si no se puede. */
-function FileThumb({ file }: { file: RamoFile }) {
+export function FileThumb({ file }: { file: RamoFile }) {
   const [ref, near] = useNearView<HTMLDivElement>()
   const [src, setSrc] = useState<string | null>(null)
 

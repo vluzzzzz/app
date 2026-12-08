@@ -1,9 +1,9 @@
 import { motion } from 'framer-motion'
 import { NavIcon, PlusIcon } from './Icons'
 
-export type TabId = 'inicio' | 'calculadora' | 'horario' | 'calendario'
+export type TabId = 'inicio' | 'ramos' | 'horario' | 'calendario'
 
-const TABS: TabId[] = ['inicio', 'calculadora', 'horario', 'calendario']
+const TABS: TabId[] = ['inicio', 'ramos', 'horario', 'calendario']
 
 export function TabBar({
   active,

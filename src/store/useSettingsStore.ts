@@ -7,12 +7,15 @@ import { persist } from 'zustand/middleware'
  */
 export type FilesView = 'list' | 'preview'
 export type FilesSort = 'name' | 'date' | 'size' | 'type'
+/** Celular: lista, íconos o previsualización (miniaturas reales). */
+export type MobileFilesView = 'list' | 'icons' | 'preview'
 
 type State = {
   /** Cómo se muestran los archivos dentro de un ramo. */
   filesView: FilesView
   /** Orden inicial de los archivos. */
   filesSort: FilesSort
+  mobileFilesView: MobileFilesView
   /** Con cuántos días de anticipación avisar las evaluaciones. */
   notifyDays: 1 | 3 | 7
   /** Incluir tareas atrasadas y para hoy en la campana. */
@@ -21,6 +24,7 @@ type State = {
   notifyEvents: boolean
   setFilesView: (v: FilesView) => void
   setFilesSort: (v: FilesSort) => void
+  setMobileFilesView: (v: MobileFilesView) => void
   setNotifyDays: (v: 1 | 3 | 7) => void
   setNotifyTasks: (v: boolean) => void
   setNotifyEvents: (v: boolean) => void
@@ -31,11 +35,13 @@ export const useSettingsStore = create<State>()(
     (set) => ({
       filesView: 'list',
       filesSort: 'date',
+      mobileFilesView: 'preview',
       notifyDays: 3,
       notifyTasks: true,
       notifyEvents: true,
       setFilesView: (filesView) => set({ filesView }),
       setFilesSort: (filesSort) => set({ filesSort }),
+      setMobileFilesView: (mobileFilesView) => set({ mobileFilesView }),
       setNotifyDays: (notifyDays) => set({ notifyDays }),
       setNotifyTasks: (notifyTasks) => set({ notifyTasks }),
       setNotifyEvents: (notifyEvents) => set({ notifyEvents }),

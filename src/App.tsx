@@ -25,6 +25,8 @@ import { Mensajes } from './pages/Mensajes'
 import { Pautas } from './pages/Pautas'
 import { Brods } from './pages/Brods'
 import { RamoPage, NuevoRamoPage } from './pages/RamoPage'
+import { RamosMobile } from './pages/RamosMobile'
+import { RamoMobile } from './features/subjects/RamoMobile'
 import { SocialToast } from './features/social/ui'
 import { useSocialBoot } from './features/social/store'
 import { AuthGate } from './features/auth/AuthGate'
@@ -40,6 +42,8 @@ import { useAppStore } from './store/useAppStore'
 export type Route =
   | { name: 'inicio' }
   | { name: 'calculadora'; add?: boolean; id?: string }
+  // Celular: la grilla de ramos (pestaña Ramos).
+  | { name: 'ramos'; add?: boolean }
   | { name: 'horario' }
   | { name: 'calendario' }
   | { name: 'settings'; section?: SettingsSectionId }
@@ -50,11 +54,11 @@ export type Route =
   | { name: 'mensajes'; uid?: string }
   | { name: 'pautas' }
   | { name: 'brods' }
-  // Solo PC: el espacio de un ramo (Archivos | Calculadora) y el alta de un ramo.
+  // El espacio de un ramo (Archivos | Calculadora); en PC también el alta de un ramo.
   | { name: 'ramo'; id: string; tab?: 'archivos' | 'calculadora'; folder?: string | null; file?: number; collection?: string }
   | { name: 'nuevo-ramo' }
 
-const TAB_ROUTES: TabId[] = ['inicio', 'calculadora', 'horario', 'calendario']
+const TAB_ROUTES: TabId[] = ['inicio', 'ramos', 'horario', 'calendario']
 
 /** Carga la comunidad (perfil + brods + sin leer) cuando la app ya está lista. */
 function SocialBoot() {
@@ -86,6 +90,10 @@ export default function App() {
   // Inicio y la calculadora vive dentro de cada ramo; en el celular, al revés.
   const toDesktop = (r: Route): Route => {
     if (r.name === 'subject') return { name: 'ramo', id: r.id, tab: 'calculadora' }
+    if (r.name === 'ramos') {
+      const first = useAppStore.getState().subjects[0]?.id
+      return !r.add && first ? { name: 'ramo', id: first, tab: 'archivos' } : { name: 'nuevo-ramo' }
+    }
     if (r.name === 'calculadora') {
       if (r.add) return { name: 'nuevo-ramo' }
       const id = r.id ?? useAppStore.getState().subjects[0]?.id
@@ -94,8 +102,10 @@ export default function App() {
     return r
   }
   const toMobile = (r: Route): Route => {
-    if (r.name === 'ramo') return { name: 'subject', id: r.id }
-    if (r.name === 'nuevo-ramo') return { name: 'calculadora', add: true }
+    // En el celular la calculadora vive dentro de cada ramo (pestaña Ramos).
+    if (r.name === 'subject') return { name: 'ramo', id: r.id, tab: 'calculadora' }
+    if (r.name === 'calculadora') return r.id ? { name: 'ramo', id: r.id, tab: 'calculadora' } : { name: 'ramos', add: r.add }
+    if (r.name === 'nuevo-ramo') return { name: 'ramos', add: true }
     return r
   }
   const nav = (r: Route) => {
@@ -170,7 +180,8 @@ export default function App() {
     )
   }, [accent, theme])
 
-  const showTabBar = TAB_ROUTES.includes(route.name as TabId)
+  const showTabBar = TAB_ROUTES.includes(route.name as TabId) || route.name === 'ramo'
+  const activeTab: TabId = route.name === 'ramo' ? 'ramos' : (route.name as TabId)
   const key =
     route.name === 'subject'
       ? `subject-${route.id}`
@@ -287,7 +298,11 @@ export default function App() {
               {route.name === 'mensajes' && <Mensajes navigate={nav} startWith={route.uid} />}
               {route.name === 'pautas' && <Pautas navigate={nav} />}
               {route.name === 'brods' && <Brods navigate={nav} />}
-              {route.name === 'ramo' && (
+              {route.name === 'ramos' && <RamosMobile navigate={nav} startAdding={route.add} />}
+              {route.name === 'ramo' && !isDesktop && (
+                <RamoMobile id={route.id} tab={route.tab ?? 'archivos'} folder={route.folder ?? null} navigate={nav} />
+              )}
+              {route.name === 'ramo' && isDesktop && (
                 <RamoPage
                   id={route.id}
                   tab={route.tab ?? 'archivos'}
@@ -353,7 +368,7 @@ export default function App() {
 
       {showTabBar && !isDesktop && (
         <TabBar
-          active={route.name as TabId}
+          active={activeTab}
           onChange={(t) => nav({ name: t } as Route)}
           onOpenMenu={() => setMenuOpen(true)}
         />

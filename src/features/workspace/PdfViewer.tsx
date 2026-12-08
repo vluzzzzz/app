@@ -59,7 +59,7 @@ function pageText(doc: PDFDocumentProxy, n: number): Promise<TextItem[]> {
 type Hit = { page: number; rects: PdfRect[] }
 
 /** Busca en todo el documento; cada coincidencia puede cruzar varios fragmentos de texto. */
-async function searchDoc(doc: PDFDocumentProxy, query: string): Promise<Hit[]> {
+export async function searchDoc(doc: PDFDocumentProxy, query: string): Promise<Hit[]> {
   const q = fold(query.trim())
   if (!q) return []
   const out: Hit[] = []
