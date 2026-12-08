@@ -312,6 +312,8 @@ export function Sidebar({
 }) {
   const subjects = useAppStore((s) => s.subjects)
   const chats = useAppStore((s) => s.chats)
+  const currentChatId = useAppStore((s) => s.currentChatId)
+  const currentChatTitle = useAppStore((s) => s.currentChatTitle)
   const shortcuts = useAppStore((s) => s.shortcuts)
   const openChat = useAppStore((s) => s.openChat)
   const deleteChat = useAppStore((s) => s.deleteChat)
@@ -365,6 +367,15 @@ export function Sidebar({
   const name = profile?.nombre || userName || 'Estudiante'
   const handle = profile?.handle ? `@${profile.handle}` : 'Estudiante'
   const onHome = route.name === 'inicio'
+
+  // El chat abierto vive aparte de la lista archivada; lo traemos de vuelta arriba y
+  // marcado, para que al abrirlo NO desaparezca (igual que Calendario queda marcado).
+  const openChatOpen = route.name === 'chat' && !!currentChatId
+  const recentChats = (
+    openChatOpen
+      ? [{ id: currentChatId, title: currentChatTitle || 'Conversación' }, ...chats]
+      : chats
+  ).slice(0, 6)
 
   const goShortcut = (sc: Shortcut) => {
     if (sc.kind === 'calc') navigate({ name: 'ramo', id: sc.subjectId, tab: 'calculadora' })
@@ -459,13 +470,13 @@ export function Sidebar({
           )}
         </div>
 
-        {/* Chats recientes */}
-        {!collapsed && chats.length > 0 && (
-          <>
+        {/* Chats recientes — su propio bloque, separado de los ramos */}
+        {!collapsed && recentChats.length > 0 && (
+          <div className="mt-3 border-t border-ink/[0.06] pt-2">
             <SectionTitle label="Chats recientes" open={sections.has('chats')} onToggle={() => toggleSection('chats')} />
             <Reveal open={sections.has('chats')}>
               <div className="space-y-px">
-                {chats.slice(0, 5).map((c) => (
+                {recentChats.map((c) => (
                   <motion.div key={c.id} variants={revealRow}>
                     {renamingChat === c.id ? (
                       <form
@@ -518,7 +529,7 @@ export function Sidebar({
                 ))}
               </div>
             </Reveal>
-          </>
+          </div>
         )}
 
         {/* Ramos */}
