@@ -8,10 +8,10 @@ import { avatarSrc } from '../../lib/avatars'
 import { FolderGlyph, folderRgb } from '../../features/subjects/FolderArt'
 import { Reveal, revealRow } from './Reveal'
 import { SPRING } from '../../lib/motion'
+import { ChatList } from '../../features/chat/ChatList'
 import {
   CalculatorIcon,
   CalendarIcon,
-  ChatBubbleIcon,
   ChevronDown,
   CalendarFilledIcon,
   ChevronRight,
@@ -23,7 +23,6 @@ import {
   FolderOutlineIcon,
   HomeFilledIcon,
   HomeIcon,
-  PencilIcon,
   PlusIcon,
   SettingsIcon,
   SidebarIcon,
@@ -311,14 +310,12 @@ export function Sidebar({
   navigate: (r: Route) => void
 }) {
   const subjects = useAppStore((s) => s.subjects)
-  const chats = useAppStore((s) => s.chats)
-  const currentChatId = useAppStore((s) => s.currentChatId)
-  const currentChatTitle = useAppStore((s) => s.currentChatTitle)
+  const chatLayout = useAppStore((s) => s.chatLayout)
+  const newChat = useAppStore((s) => s.newChat)
+  const [sideTab, setSideTab] = useState<'espacio' | 'chats'>('espacio')
+  const showChatsTab = chatLayout === 'switch' && sideTab === 'chats'
   const shortcuts = useAppStore((s) => s.shortcuts)
   const openChat = useAppStore((s) => s.openChat)
-  const deleteChat = useAppStore((s) => s.deleteChat)
-  const clearChat = useAppStore((s) => s.clearChat)
-  const renameChat = useAppStore((s) => s.renameChat)
   const removeShortcut = useAppStore((s) => s.removeShortcut)
   const userName = useAppStore((s) => s.userName)
   const avatar = useAppStore((s) => s.avatar)
@@ -342,8 +339,6 @@ export function Sidebar({
   }
   const [openSet, toggleOpen] = useStoredSet('ui.ramosOpen')
   const [sections, toggleSection] = useStoredSet('ui.sidebarSections', ['chats', 'ramos', 'accesos'])
-  const [renamingChat, setRenamingChat] = useState<string | null>(null)
-  const [chatDraft, setChatDraft] = useState('')
 
   // El ramo (y la carpeta) abiertos en la página quedan desplegados en el árbol.
   const ramoId = route.name === 'ramo' ? route.id : null
@@ -368,40 +363,11 @@ export function Sidebar({
   const handle = profile?.handle ? `@${profile.handle}` : 'Estudiante'
   const onHome = route.name === 'inicio'
 
-  // El chat abierto vive aparte de la lista archivada; lo traemos de vuelta arriba y
-  // marcado, para que al abrirlo NO desaparezca (igual que Calendario queda marcado).
-  const openChatOpen = route.name === 'chat' && !!currentChatId
-  const recentChats = (
-    openChatOpen
-      ? [{ id: currentChatId, title: currentChatTitle || 'Conversación' }, ...chats]
-      : chats
-  ).slice(0, 6)
-
   const goShortcut = (sc: Shortcut) => {
     if (sc.kind === 'calc') navigate({ name: 'ramo', id: sc.subjectId, tab: 'calculadora' })
     else if (sc.kind === 'ramo') navigate({ name: 'ramo', id: sc.subjectId, tab: 'archivos' })
     else if (sc.kind === 'collection') navigate({ name: 'ramo', id: sc.subjectId, tab: 'archivos', folder: sc.folderId ?? null, collection: sc.collectionId })
     else navigate({ name: 'ramo', id: sc.subjectId, tab: 'archivos', folder: sc.folderId ?? null, file: sc.fileId })
-  }
-
-  const startRenameChat = (id: string, title: string) => {
-    setRenamingChat(id)
-    setChatDraft(title)
-  }
-
-  const commitChatName = (id: string) => {
-    renameChat(id, chatDraft)
-    setRenamingChat(null)
-  }
-
-  /** Borra un chat; si es el que está abierto, vuelve a Inicio limpio. */
-  const removeChat = (id: string) => {
-    const wasOpen = route.name === 'chat' && route.id === id
-    deleteChat(id)
-    if (wasOpen) {
-      clearChat()
-      navigate({ name: 'inicio' })
-    }
   }
 
   return (
@@ -429,6 +395,49 @@ export function Sidebar({
         </button>
       </div>
 
+      {/* Opción B: la barra cambia entre "Espacio" y "Chats". */}
+      {chatLayout === 'switch' && !collapsed && (
+        <div className="mx-2.5 mb-2 flex shrink-0 rounded-[10px] bg-ink/[0.06] p-[3px]" role="tablist" aria-label="Contenido de la barra">
+          {(['espacio', 'chats'] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              aria-selected={sideTab === t}
+              onClick={() => setSideTab(t)}
+              className={`relative flex h-7 flex-1 items-center justify-center rounded-[8px] text-[12.5px] font-medium transition-colors ${
+                sideTab === t ? 'text-ink' : 'text-ink/55 hover:text-ink'
+              }`}
+            >
+              {sideTab === t && (
+                <motion.span
+                  layoutId="side-tab"
+                  transition={SPRING.soft}
+                  className="absolute inset-0 rounded-[8px] bg-[rgb(var(--card))] shadow-[0_0_0_0.5px_rgb(0_0_0/0.07),0_1px_2px_rgb(0_0_0/0.08)]"
+                />
+              )}
+              <span className="relative">{t === 'espacio' ? 'Espacio' : 'Chats'}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {showChatsTab && !collapsed ? (
+        <div className="min-h-0 flex-1 px-2.5 pb-3">
+          <ChatList
+            activeId={route.name === 'chat' ? route.id : null}
+            onOpen={(id) => {
+              openChat(id)
+              navigate({ name: 'chat', id })
+            }}
+            onNew={() => {
+              newChat(null)
+              navigate({ name: 'inicio' })
+            }}
+            variant="sidebar"
+          />
+        </div>
+      ) : (
       <nav className={`min-h-0 flex-1 overflow-y-auto pb-3 [scrollbar-width:thin] ${collapsed ? 'px-2' : 'px-2.5'}`}>
         <div className="space-y-px">
           <Row collapsed={collapsed} icon={<NavGlyph name="inicio" />} label="Inicio" active={onHome} onClick={() => navigate({ name: 'inicio' })} />
@@ -469,68 +478,6 @@ export function Sidebar({
             </Reveal>
           )}
         </div>
-
-        {/* Chats recientes — su propio bloque, separado de los ramos */}
-        {!collapsed && recentChats.length > 0 && (
-          <div className="mt-3 border-t border-ink/[0.06] pt-2">
-            <SectionTitle label="Chats recientes" open={sections.has('chats')} onToggle={() => toggleSection('chats')} />
-            <Reveal open={sections.has('chats')}>
-              <div className="space-y-px">
-                {recentChats.map((c) => (
-                  <motion.div key={c.id} variants={revealRow}>
-                    {renamingChat === c.id ? (
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault()
-                          commitChatName(c.id)
-                        }}
-                        className="flex h-8 items-center gap-2 rounded-lg px-2.5"
-                      >
-                        <span className="flex w-4 shrink-0 items-center justify-center text-ink/55">
-                          <ChatBubbleIcon className="h-[18px] w-[18px]" />
-                        </span>
-                        <input
-                          autoFocus
-                          value={chatDraft}
-                          onChange={(e) => setChatDraft(e.target.value)}
-                          onBlur={() => commitChatName(c.id)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Escape') {
-                              setChatDraft(c.title)
-                              setRenamingChat(null)
-                            }
-                          }}
-                          aria-label="Nombre del chat"
-                          className="min-w-0 flex-1 rounded border border-ink/20 bg-transparent px-1.5 py-0.5 text-[13px] text-ink outline-none focus:border-ink/40"
-                        />
-                      </form>
-                    ) : (
-                      <Row
-                        icon={<span className="h-1.5 w-1.5 rounded-full bg-current opacity-60" />}
-                        label={c.title}
-                        active={route.name === 'chat' && route.id === c.id}
-                        trail={
-                          <span className="flex items-center">
-                            <HoverAction label="Cambiar nombre del chat" onClick={() => startRenameChat(c.id, c.title)}>
-                              <PencilIcon className="h-3 w-3" />
-                            </HoverAction>
-                            <HoverAction label="Borrar chat" onClick={() => removeChat(c.id)}>
-                              <CloseIcon className="h-3 w-3" />
-                            </HoverAction>
-                          </span>
-                        }
-                        onClick={() => {
-                          openChat(c.id)
-                          navigate({ name: 'chat', id: c.id })
-                        }}
-                      />
-                    )}
-                  </motion.div>
-                ))}
-              </div>
-            </Reveal>
-          </div>
-        )}
 
         {/* Ramos */}
         {collapsed ? (
@@ -634,6 +581,7 @@ export function Sidebar({
           </>
         )}
       </nav>
+      )}
 
       {/* Perfil y ajustes */}
       <div className={`shrink-0 border-t border-ink/[0.06] py-2.5 ${collapsed ? 'px-2' : 'px-2.5'}`}>

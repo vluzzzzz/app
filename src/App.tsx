@@ -12,6 +12,7 @@ import { ChatDock } from './features/chat/ChatDock'
 import { useIsDesktop } from './lib/useIsDesktop'
 import { Inicio } from './pages/Inicio'
 import { ChatHome } from './pages/ChatHome'
+import { ChatPanel } from './features/chat/ChatPanel'
 import { Calculadora } from './pages/Calculadora'
 import { Horario } from './pages/Horario'
 import { Calendario } from './pages/Calendario'
@@ -118,6 +119,7 @@ export default function App() {
   const lite = useAppStore((s) => s.lite)
   const onboarded = useAppStore((s) => s.onboarded)
   const subjects = useAppStore((s) => s.subjects)
+  const chatLayout = useAppStore((s) => s.chatLayout)
 
   // En el link público (/horario/...) el tema lo maneja el propio visitante
   // (interruptor en SharedHorarioView), no el tema guardado de la app.
@@ -235,6 +237,11 @@ export default function App() {
           ) : (
             <Sidebar route={route} navigate={nav} />
           ))}
+
+        {/* Opción A de chats: columna "Conversaciones" al lado del chat (solo en Inicio/chat). */}
+        {isDesktop && chatLayout === 'panel' && route.name !== 'settings' && (route.name === 'inicio' || route.name === 'chat') && (
+          <ChatPanel route={route} navigate={nav} />
+        )}
 
         {/* En PC el contenido va en un panel con borde y radio chico, apoyado sobre el marco. */}
         <div className="mx-auto flex h-full w-full max-w-md flex-col lg:my-2 lg:mr-2 lg:h-auto lg:min-w-0 lg:max-w-none lg:flex-1 lg:overflow-hidden lg:rounded-[12px] lg:bg-surface lg:shadow-[0_0_0_1px_rgb(var(--card-brd)/0.07),0_1px_3px_rgb(0_0_0/0.05),0_8px_24px_-12px_rgb(0_0_0/0.12)]">

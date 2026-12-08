@@ -49,6 +49,8 @@ type State = {
   chrome: 'match' | 'dark'
   /** Color del marco oscuro (id de CHROME_COLORS). */
   chromeColor: string
+  /** PC: diseño de los chats. 'panel' = columna de Conversaciones; 'switch' = barra conmutable Espacio/Chats. */
+  chatLayout: 'panel' | 'switch'
   /** Id del color de acento de la app (ver src/lib/accents.ts). Default 'gray'. */
   accent: string
   /** Modo lite: fondo estático + animaciones reducidas (celus menos potentes). */
@@ -110,6 +112,7 @@ type Actions = {
   setTheme: (theme: Theme) => void
   setChrome: (chrome: 'match' | 'dark') => void
   setChromeColor: (id: string) => void
+  setChatLayout: (m: 'panel' | 'switch') => void
   toggleTheme: () => void
   setAccent: (accent: string) => void
   setLite: (lite: boolean) => void
@@ -246,6 +249,7 @@ export const useAppStore = create<State & Actions>()(
       theme: 'light',
       chrome: 'match',
       chromeColor: 'black',
+      chatLayout: 'panel',
       accent: 'gray',
       lite: false,
       bgVariant: 1,
@@ -274,6 +278,7 @@ export const useAppStore = create<State & Actions>()(
       setTheme: (theme) => set({ theme }),
       setChrome: (chrome) => set({ chrome }),
       setChromeColor: (chromeColor) => set({ chromeColor }),
+      setChatLayout: (chatLayout) => set({ chatLayout }),
       toggleTheme: () =>
         set((st) => ({ theme: st.theme === 'light' ? 'dark' : 'light' })),
       setAccent: (accent) => set({ accent }),

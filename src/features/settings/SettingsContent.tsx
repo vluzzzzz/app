@@ -194,6 +194,8 @@ function Appearance() {
   const setChrome = useAppStore((s) => s.setChrome)
   const setChromeColor = useAppStore((s) => s.setChromeColor)
   const setAccent = useAppStore((s) => s.setAccent)
+  const chatLayout = useAppStore((s) => s.chatLayout)
+  const setChatLayout = useAppStore((s) => s.setChatLayout)
 
   const look: Look = theme === 'dark' ? 'dark' : chrome === 'dark' ? 'mixed' : 'light'
   const pickLook = (l: Look) => {
@@ -232,6 +234,34 @@ function Appearance() {
         )}
         <Row label="Color de acento" hint="Botones, resaltados y tu Brody.">
           <Swatches id="accent" items={ACCENT_THEMES} value={accent} onPick={setAccent} />
+        </Row>
+        <Row label="Diseño de los chats" hint="Columna de Conversaciones al lado del chat, o barra que cambia entre Espacio y Chats.">
+          <div className="flex rounded-[10px] bg-ink/[0.06] p-[3px]" role="radiogroup" aria-label="Diseño de los chats">
+            {([
+              { id: 'panel', label: 'Columna' },
+              { id: 'switch', label: 'Espacio / Chats' },
+            ] as const).map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                role="radio"
+                aria-checked={chatLayout === o.id}
+                onClick={() => setChatLayout(o.id)}
+                className={`relative h-7 rounded-[8px] px-3 text-[12.5px] font-medium transition-colors ${
+                  chatLayout === o.id ? 'text-ink' : 'text-ink/55 hover:text-ink'
+                }`}
+              >
+                {chatLayout === o.id && (
+                  <motion.span
+                    layoutId="chat-layout"
+                    transition={SPRING.soft}
+                    className="absolute inset-0 rounded-[8px] bg-[rgb(var(--card))] shadow-[0_0_0_0.5px_rgb(0_0_0/0.07),0_1px_2px_rgb(0_0_0/0.08)]"
+                  />
+                )}
+                <span className="relative">{o.label}</span>
+              </button>
+            ))}
+          </div>
         </Row>
       </Rows>
     </>
