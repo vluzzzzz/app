@@ -51,6 +51,8 @@ type State = {
   chromeColor: string
   /** PC: diseño de los chats. 'panel' = columna de Conversaciones; 'switch' = barra conmutable Espacio/Chats. */
   chatLayout: 'panel' | 'switch'
+  /** Última actividad del chat abierto: solo cambia cuando llega un mensaje, no al abrirlo. */
+  currentChatUpdatedAt: number
   /** Id del color de acento de la app (ver src/lib/accents.ts). Default 'gray'. */
   accent: string
   /** Modo lite: fondo estático + animaciones reducidas (celus menos potentes). */
@@ -249,7 +251,8 @@ export const useAppStore = create<State & Actions>()(
       theme: 'light',
       chrome: 'match',
       chromeColor: 'black',
-      chatLayout: 'panel',
+      chatLayout: 'switch',
+      currentChatUpdatedAt: Date.now(),
       accent: 'gray',
       lite: false,
       bgVariant: 1,
@@ -326,8 +329,9 @@ export const useAppStore = create<State & Actions>()(
           accent: 'gray',
           theme: 'light',
         }),
-      pushChat: (m) => set((st) => ({ chat: [...st.chat, m] })),
-      setChat: (chat) => set({ chat }),
+      pushChat: (m) => set((st) => ({ chat: [...st.chat, m], currentChatUpdatedAt: Date.now() })),
+      setChat: (chat) =>
+        set((st) => (chat.length > st.chat.length ? { chat, currentChatUpdatedAt: Date.now() } : { chat })),
       clearChat: () => set({ chat: [], currentChatTitle: '' }),
       newChat: (context = null) =>
         set((st) => ({
@@ -336,6 +340,7 @@ export const useAppStore = create<State & Actions>()(
           currentChatId: makeId(),
           currentChatTitle: '',
           chatContext: context,
+          currentChatUpdatedAt: Date.now(),
         })),
       openChat: (id) =>
         set((st) => {
@@ -347,6 +352,7 @@ export const useAppStore = create<State & Actions>()(
             currentChatId: thread.id,
             currentChatTitle: thread.title,
             chatContext: thread.context,
+            currentChatUpdatedAt: thread.updatedAt,
           }
         }),
       deleteChat: (id) => set((st) => ({ chats: st.chats.filter((c) => c.id !== id) })),
@@ -599,7 +605,7 @@ export const useAppStore = create<State & Actions>()(
     }),
     {
       name: 'salva-semestres',
-      version: 5,
+      version: 6,
       // v3 (2 niveles) → v4 (árbol) → v5 (carpetas de archivos): normalizar
       // cada ramo deja el modelo al día y le pone las carpetas por defecto.
       migrate: (persisted: unknown, version: number) => {
@@ -607,6 +613,8 @@ export const useAppStore = create<State & Actions>()(
         if (version < 5 && state && Array.isArray(state.subjects)) {
           state.subjects = (state.subjects as unknown[]).map(normalizeSubject)
         }
+        // v6: el diseño por defecto de los chats pasa a ser Espacio/Chats.
+        if (version < 6 && state) state.chatLayout = 'switch'
         return state as never
       },
     },
@@ -621,10 +629,10 @@ function archive(st: State): ChatThread[] {
     id: st.currentChatId,
     title: st.currentChatTitle || chatTitle(st.chat),
     context: st.chatContext,
-    updatedAt: Date.now(),
+    updatedAt: st.currentChatUpdatedAt ?? Date.now(),
     messages: st.chat,
   }
-  return [thread, ...rest].slice(0, MAX_CHATS)
+  return [thread, ...rest].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_CHATS)
 }
 
 /** Busca un nodo por id en el árbol (para leer su nombre, etc.). */

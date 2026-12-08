@@ -18,14 +18,15 @@ function useChatItems(): { items: Item[]; activeId: string | null } {
   const currentChatId = useAppStore((s) => s.currentChatId)
   const currentChatTitle = useAppStore((s) => s.currentChatTitle)
   const chat = useAppStore((s) => s.chat)
+  const updatedAt = useAppStore((s) => s.currentChatUpdatedAt)
   // El chat abierto vive aparte de la lista archivada: lo sumamos arriba para que
   // no "desaparezca" y quede marcado como activo.
   const open = chat.length > 0 || currentChatTitle
   const items = useMemo(() => {
     const base: Item[] = chats.map((c) => ({ id: c.id, title: c.title, updatedAt: c.updatedAt }))
-    if (open) base.unshift({ id: currentChatId, title: currentChatTitle || 'Conversación', updatedAt: Date.now() })
+    if (open) base.unshift({ id: currentChatId, title: currentChatTitle || 'Conversación', updatedAt })
     return base.sort((a, b) => b.updatedAt - a.updatedAt)
-  }, [chats, open, currentChatId, currentChatTitle])
+  }, [chats, open, currentChatId, currentChatTitle, updatedAt])
   return { items, activeId: open ? currentChatId : null }
 }
 
