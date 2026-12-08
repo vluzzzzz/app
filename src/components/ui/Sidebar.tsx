@@ -313,6 +313,12 @@ export function Sidebar({
   const chatLayout = useAppStore((s) => s.chatLayout)
   const newChat = useAppStore((s) => s.newChat)
   const [sideTab, setSideTab] = useState<'espacio' | 'chats'>('espacio')
+  // Solo se anima al cambiar de pestaña, no al cargar la app.
+  const [tabSwitched, setTabSwitched] = useState(false)
+  // Entrada del contenido: Chats llega desde la derecha y Espacio desde la izquierda.
+  const tabEnter = tabSwitched
+    ? { opacity: 0, x: sideTab === 'chats' ? 14 : -14, filter: 'blur(3px)' }
+    : false
   const showChatsTab = chatLayout === 'switch' && sideTab === 'chats'
   const shortcuts = useAppStore((s) => s.shortcuts)
   const openChat = useAppStore((s) => s.openChat)
@@ -404,7 +410,10 @@ export function Sidebar({
               type="button"
               role="tab"
               aria-selected={sideTab === t}
-              onClick={() => setSideTab(t)}
+              onClick={() => {
+                setTabSwitched(true)
+                setSideTab(t)
+              }}
               className={`relative flex h-7 flex-1 items-center justify-center rounded-[8px] text-[12.5px] font-medium transition-colors ${
                 sideTab === t ? 'text-ink' : 'text-ink/55 hover:text-ink'
               }`}
@@ -423,7 +432,13 @@ export function Sidebar({
       )}
 
       {showChatsTab && !collapsed ? (
-        <div className="min-h-0 flex-1 px-2.5 pb-3">
+        <motion.div
+          key="tab-chats"
+          initial={tabEnter}
+          animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
+          transition={{ ...SPRING.soft, opacity: { duration: 0.2 }, filter: { duration: 0.2 } }}
+          className="min-h-0 flex-1 px-2.5 pb-3"
+        >
           <ChatList
             activeId={route.name === 'chat' ? route.id : null}
             onOpen={(id) => {
@@ -436,9 +451,15 @@ export function Sidebar({
             }}
             variant="sidebar"
           />
-        </div>
+        </motion.div>
       ) : (
-      <nav className={`min-h-0 flex-1 overflow-y-auto pb-3 [scrollbar-width:thin] ${collapsed ? 'px-2' : 'px-2.5'}`}>
+      <motion.nav
+        key="tab-espacio"
+        initial={tabEnter}
+        animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
+        transition={{ ...SPRING.soft, opacity: { duration: 0.2 }, filter: { duration: 0.2 } }}
+        className={`min-h-0 flex-1 overflow-y-auto pb-3 [scrollbar-width:thin] ${collapsed ? 'px-2' : 'px-2.5'}`}
+      >
         <div className="space-y-px">
           <Row collapsed={collapsed} icon={<NavGlyph name="inicio" />} label="Inicio" active={onHome} onClick={() => navigate({ name: 'inicio' })} />
           <Row collapsed={collapsed} icon={<NavGlyph name="calendario" />} label="Calendario" active={route.name === 'calendario'} onClick={() => navigate({ name: 'calendario' })} />
@@ -580,7 +601,7 @@ export function Sidebar({
             </Reveal>
           </>
         )}
-      </nav>
+      </motion.nav>
       )}
 
       {/* Perfil y ajustes */}
