@@ -9,6 +9,7 @@ import {
 import { formatGrade } from '../../lib/format'
 import { accentRgb } from '../../lib/accents'
 import { ChevronRight } from '../../components/ui/Icons'
+import { warmRamo } from '../workspace/prefetch'
 
 /** Tarjeta de ramo (lista de Calculadora): línea de color, promedio, necesitas, barra. */
 export function SubjectCard({
@@ -39,6 +40,8 @@ export function SubjectCard({
     <motion.button
       whileTap={{ scale: 0.985 }}
       onClick={onOpen}
+      onPointerEnter={() => warmRamo(subject.id)}
+      onFocus={() => warmRamo(subject.id)}
       className="glass card-hover relative w-full overflow-hidden rounded-2xl p-5 pl-6 text-left"
     >
       <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: color }} />

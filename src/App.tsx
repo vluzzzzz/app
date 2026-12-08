@@ -31,6 +31,7 @@ import { SharedHorarioView } from './features/schedule/SharedHorarioView'
 import { SharedCalendarioView } from './features/schedule/SharedCalendarioView'
 import { Onboarding } from './features/onboarding/Onboarding'
 import { FpsMeter } from './components/dev/FpsMeter'
+import { useRamoPrefetch } from './features/workspace/prefetch'
 import { EASE } from './lib/motion'
 import { accentGhost, accentLightRgb, accentRgb, chromeRgb, lighten } from './lib/accents'
 import { useAppStore } from './store/useAppStore'
@@ -116,6 +117,7 @@ export default function App() {
   const accent = useAppStore((s) => s.accent)
   const lite = useAppStore((s) => s.lite)
   const onboarded = useAppStore((s) => s.onboarded)
+  const subjects = useAppStore((s) => s.subjects)
 
   // En el link público (/horario/...) el tema lo maneja el propio visitante
   // (interruptor en SharedHorarioView), no el tema guardado de la app.
@@ -123,6 +125,9 @@ export default function App() {
     typeof window !== 'undefined' &&
     (/^\/(horario|calendario)\//.test(window.location.pathname) ||
       new URLSearchParams(window.location.search).has('h'))
+
+  // Con la app quieta, deja listas las listas y miniaturas de los ramos.
+  useRamoPrefetch(subjects, !isSharedRoute && onboarded)
 
   useEffect(() => {
     if (isSharedRoute) return

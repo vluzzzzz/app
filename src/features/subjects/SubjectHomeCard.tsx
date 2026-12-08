@@ -2,6 +2,7 @@ import { motion } from 'framer-motion'
 import type { Subject } from '../../lib/types'
 import type { NextClassInfo } from '../../lib/schedule'
 import { ChevronRight, ClockIcon } from '../../components/ui/Icons'
+import { warmRamo } from '../workspace/prefetch'
 import { to12h } from '../schedule/AgendaTimeline'
 
 /** Tarjeta simple de ramo para la Home: gris (oscuro/plomo) + nombre + flecha. */
@@ -30,6 +31,8 @@ export function SubjectHomeCard({
     <motion.button
       whileTap={{ scale: 0.98 }}
       onClick={onOpen}
+      onPointerEnter={() => warmRamo(subject.id)}
+      onFocus={() => warmRamo(subject.id)}
       className="card-hover flex h-[120px] w-full items-center gap-3 rounded-3xl px-6 text-left"
       style={{ background: bg }}
     >

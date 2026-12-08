@@ -20,7 +20,7 @@ import {
   type RamoFile,
 } from '../../lib/files'
 import { useRamoFiles, viewable } from '../workspace/files'
-import { fileKey, loadPdf } from '../workspace/pdf'
+import { thumbSrc } from '../workspace/thumbs'
 import { fileSize } from '../social/ui'
 import { useSocial } from '../social/store'
 import { FloatingMenu, GrowIn, GrowModal, itemIn } from '../../components/ui/Floating'
@@ -86,41 +86,6 @@ function Menu({
 
 /* ---------- Miniaturas reales para la vista de previsualización ---------- */
 
-const imageCache = new Map<number, Promise<string>>()
-function imageSrc(id: number) {
-  let p = imageCache.get(id)
-  if (!p) {
-    p = openFile(id).then((r) => r.url)
-    imageCache.set(id, p)
-    p.catch(() => imageCache.delete(id))
-  }
-  return p
-}
-
-const thumbCache = new Map<number, Promise<string | null>>()
-/** Primera página del PDF (o la imagen) como data URL, con su proporción real. */
-function pdfThumb(id: number) {
-  let p = thumbCache.get(id)
-  if (!p) {
-    p = (async () => {
-      const doc = await loadPdf(fileKey(id))
-      const page = await doc.getPage(1)
-      const base = page.getViewport({ scale: 1 })
-      const viewport = page.getViewport({ scale: 360 / base.width })
-      const canvas = document.createElement('canvas')
-      canvas.width = Math.max(1, Math.round(viewport.width))
-      canvas.height = Math.max(1, Math.round(viewport.height))
-      const ctx = canvas.getContext('2d')!
-      ctx.fillStyle = '#fff'
-      ctx.fillRect(0, 0, canvas.width, canvas.height)
-      await page.render({ canvasContext: ctx, viewport }).promise
-      return canvas.toDataURL('image/jpeg', 0.82)
-    })().catch(() => null)
-    thumbCache.set(id, p)
-  }
-  return p
-}
-
 /** Icono monocromo según el formato del archivo. */
 function fileIcon(f: RamoFile) {
   if (f.mime === 'application/pdf') return <FileTextIcon />
@@ -158,7 +123,6 @@ function useNearView<T extends HTMLElement>() {
 
 /** Miniatura real: primera página del PDF, la imagen, o el icono si no se puede. */
 function FileThumb({ file }: { file: RamoFile }) {
-  const kind = viewable(file)
   const [ref, near] = useNearView<HTMLDivElement>()
   const [src, setSrc] = useState<string | null>(null)
 
@@ -166,14 +130,13 @@ function FileThumb({ file }: { file: RamoFile }) {
     if (!near) return
     let alive = true
     setSrc(null)
-    const load = kind === 'pdf' ? pdfThumb(file.id) : kind === 'image' ? imageSrc(file.id) : Promise.resolve(null)
-    load.then((s) => {
+    thumbSrc(file).then((s) => {
       if (alive && s) setSrc(s)
     })
     return () => {
       alive = false
     }
-  }, [near, file.id, kind])
+  }, [near, file])
 
   return (
     <div ref={ref} className="flex h-full w-full items-center justify-center">
