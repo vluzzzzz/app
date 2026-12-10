@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion, useDragControls } from 'framer-motion'
 import { useEffect, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { EASE } from '../../lib/motion'
@@ -20,6 +20,10 @@ type Props = {
 export function GlassSheet({ open, onClose, title, children }: Props) {
   const kbInset = useKeyboardInset()
   const isDesktop = useIsDesktop()
+  // El arrastre arranca desde la parte de arriba (asa y título): si arrancara en
+  // cualquier lado, una lista con scroll adentro se quedaba con el dedo y la hoja
+  // no se podía bajar.
+  const drag = useDragControls()
 
   // Cerrar con Escape (útil en PC; inocuo en celu).
   useEffect(() => {
@@ -69,6 +73,8 @@ export function GlassSheet({ open, onClose, title, children }: Props) {
             }
             {...(!isDesktop && {
               drag: 'y' as const,
+              dragControls: drag,
+              dragListener: false,
               dragConstraints: { top: 0, bottom: 0 },
               dragElastic: { top: 0, bottom: 0.6 },
               onDragEnd: (_: unknown, info: { offset: { y: number }; velocity: { y: number } }) => {
@@ -76,13 +82,18 @@ export function GlassSheet({ open, onClose, title, children }: Props) {
               },
             })}
           >
-            {/* Grabber (solo celu) */}
-            {!isDesktop && <div className="mx-auto mb-4 h-1.5 w-11 rounded-full bg-ink/30" />}
-            {title && (
-              <h2 className="mb-4 text-center text-lg font-semibold text-ink">
-                {title}
-              </h2>
-            )}
+            {/* Asa + título: zona para bajar la hoja con el dedo (solo celu) */}
+            <div
+              onPointerDown={isDesktop ? undefined : (e) => drag.start(e)}
+              className={isDesktop ? '' : '-mx-5 -mt-3 touch-none px-5 pt-3'}
+            >
+              {!isDesktop && <div className="mx-auto mb-4 h-1.5 w-11 rounded-full bg-ink/30" />}
+              {title && (
+                <h2 className="mb-4 text-center text-lg font-semibold text-ink">
+                  {title}
+                </h2>
+              )}
+            </div>
             <div className="max-h-[70vh] overflow-y-auto">{children}</div>
           </motion.div>
         </motion.div>

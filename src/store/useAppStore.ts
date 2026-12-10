@@ -383,7 +383,7 @@ export const useAppStore = create<State & Actions>()(
 
       addFolder: (subjectId, parentId, name) => {
         const id = makeId()
-        const folder: RamoFolder = { id, name: name.trim() || 'Carpeta', parentId }
+        const folder: RamoFolder = { id, name: name.trim() || 'Carpeta', parentId, createdAt: new Date().toISOString() }
         set((st) => ({
           subjects: mapSubject(st.subjects, subjectId, (s) => ({ ...s, folders: [...(s.folders ?? []), folder] })),
         }))

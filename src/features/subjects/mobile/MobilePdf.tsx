@@ -176,100 +176,142 @@ export function MobilePdf({
 
   useEffect(refreshNear, [z, width, pages]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* ---- Pellizco: la vista se estira en vivo y al soltar se redibuja nítida ---- */
-  const dist = (t: React.TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY)
+  /* ---- Gestos: pellizco, doble toque y desplazamiento ---- */
+
+  // Lo que usan los listeners nativos, siempre al día sin volver a engancharlos.
+  const live = useRef({ z, report: () => {} })
+  live.current = { z, report }
+
   /** Lleva el zoom a `next` alrededor de un punto de la pantalla, con una transición corta. */
   const zoomTo = (next: number, cx: number, cy: number) => {
     const el = scroller.current
     const box = inner.current
+    const cur = live.current.z
     if (!el || !box || animating.current) return
     next = clampZ(next)
-    const k = next / z
+    const k = next / cur
     if (Math.abs(k - 1) < 0.01) return
     animating.current = true
     const ox = el.scrollLeft + cx
     const oy = el.scrollTop + cy
     box.style.transformOrigin = `${ox}px ${oy}px`
-    box.style.transition = 'transform 220ms cubic-bezier(0.2, 0, 0, 1)'
+    box.style.transition = 'transform 240ms cubic-bezier(0.2, 0, 0, 1)'
     box.style.transform = `scale(${k})`
     window.setTimeout(() => {
       box.style.transition = ''
       box.style.transform = ''
       setZ(next)
       requestAnimationFrame(() => {
-        el.scrollLeft = Math.max(0, ox * k - cx)
+        // Al volver al tamaño normal no queda nada que recorrer a los lados.
+        el.scrollLeft = next <= 1.01 ? 0 : Math.max(0, ox * k - cx)
         el.scrollTop = Math.max(0, oy * k - cy)
         animating.current = false
-        report()
+        live.current.report()
       })
-    }, 220)
+    }, 240)
   }
+  const zoomToRef = useRef(zoomTo)
+  zoomToRef.current = zoomTo
 
-  const onTouchStart = (e: React.TouchEvent) => {
-    if (e.touches.length === 1) {
-      touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, moved: false }
-      return
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const dist = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY)
+
+    const start = (e: TouchEvent) => {
+      if (e.touches.length === 1) {
+        touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, moved: false }
+        return
+      }
+      touch.current = null
+      lastTap.current = null
+      if (e.touches.length !== 2) return
+      e.preventDefault()
+      const rect = el.getBoundingClientRect()
+      pinch.current = {
+        d: dist(e.touches),
+        z: live.current.z,
+        cx: (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left,
+        cy: (e.touches[0].clientY + e.touches[1].clientY) / 2 - rect.top,
+        ratio: 1,
+      }
     }
-    touch.current = null
-    lastTap.current = null
-    if (e.touches.length !== 2) return
-    const el = scroller.current!
-    const rect = el.getBoundingClientRect()
-    pinch.current = {
-      d: dist(e.touches),
-      z,
-      cx: (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left,
-      cy: (e.touches[0].clientY + e.touches[1].clientY) / 2 - rect.top,
-      ratio: 1,
+
+    const move = (e: TouchEvent) => {
+      const t0 = touch.current
+      if (t0 && e.touches.length === 1 && Math.hypot(e.touches[0].clientX - t0.x, e.touches[0].clientY - t0.y) > 10) t0.moved = true
+      const p = pinch.current
+      if (!p || e.touches.length !== 2) return
+      e.preventDefault()
+      const ratio = clampZ(p.z * (dist(e.touches) / p.d)) / p.z
+      p.ratio = ratio
+      if (inner.current) {
+        inner.current.style.transformOrigin = `${el.scrollLeft + p.cx}px ${el.scrollTop + p.cy}px`
+        inner.current.style.transform = `scale(${ratio})`
+      }
     }
-  }
-  const onTouchMove = (e: React.TouchEvent) => {
-    const t0 = touch.current
-    if (t0 && e.touches.length === 1 && Math.hypot(e.touches[0].clientX - t0.x, e.touches[0].clientY - t0.y) > 10) t0.moved = true
-    const p = pinch.current
-    if (!p || e.touches.length !== 2) return
-    e.preventDefault()
-    const ratio = clampZ(p.z * (dist(e.touches) / p.d)) / p.z
-    p.ratio = ratio
-    const el = scroller.current!
-    if (inner.current) {
-      inner.current.style.transformOrigin = `${el.scrollLeft + p.cx}px ${el.scrollTop + p.cy}px`
-      inner.current.style.transform = `scale(${ratio})`
-    }
-  }
-  const onTouchEnd = (e: React.TouchEvent) => {
-    // Doble toque: dos toques cortos y quietos, cerca uno del otro.
-    const t0 = touch.current
-    touch.current = null
-    if (t0 && !t0.moved && !pinch.current && e.changedTouches.length === 1) {
+
+    const end = (e: TouchEvent) => {
+      const p = pinch.current
+      if (p) {
+        // Mientras quede un dedo apoyado, el pellizco sigue.
+        if (e.touches.length > 0) return
+        pinch.current = null
+        const next = clampZ(p.z * p.ratio)
+        const k = next / p.z
+        const left = (el.scrollLeft + p.cx) * k - p.cx
+        const top = (el.scrollTop + p.cy) * k - p.cy
+        if (inner.current) inner.current.style.transform = ''
+        setZ(next)
+        requestAnimationFrame(() => {
+          el.scrollLeft = next <= 1.01 ? 0 : Math.max(0, left)
+          el.scrollTop = Math.max(0, top)
+          live.current.report()
+        })
+        return
+      }
+      // Doble toque: dos toques cortos y quietos, cerca uno del otro.
+      const t0 = touch.current
+      touch.current = null
+      if (!t0 || t0.moved || e.changedTouches.length !== 1) return
       const now = Date.now()
       const prev = lastTap.current
-      const rect = scroller.current!.getBoundingClientRect()
-      if (prev && now - prev.t < 300 && Math.hypot(t0.x - prev.x, t0.y - prev.y) < 30) {
+      if (prev && now - prev.t < 320 && Math.hypot(t0.x - prev.x, t0.y - prev.y) < 40) {
         lastTap.current = null
         e.preventDefault()
-        if (z > 1.01) zoomTo(1, t0.x - rect.left, t0.y - rect.top)
-        else zoomTo(2.5, t0.x - rect.left, t0.y - rect.top)
+        const rect = el.getBoundingClientRect()
+        // Con cualquier zoom, poco o mucho, vuelve al tamaño normal; si ya estaba normal, amplía ahí.
+        if (live.current.z > 1.01) zoomToRef.current(1, t0.x - rect.left, t0.y - rect.top)
+        else zoomToRef.current(2.5, t0.x - rect.left, t0.y - rect.top)
         return
       }
       lastTap.current = { t: now, x: t0.x, y: t0.y }
     }
-    const p = pinch.current
-    if (!p) return
-    pinch.current = null
-    const el = scroller.current!
-    const next = clampZ(p.z * p.ratio)
-    const k = next / p.z
-    const left = (el.scrollLeft + p.cx) * k - p.cx
-    const top = (el.scrollTop + p.cy) * k - p.cy
-    if (inner.current) inner.current.style.transform = ''
-    setZ(next)
-    requestAnimationFrame(() => {
-      el.scrollLeft = Math.max(0, left)
-      el.scrollTop = Math.max(0, top)
-      report()
-    })
-  }
+
+    const cancel = () => {
+      touch.current = null
+      pinch.current = null
+      if (inner.current) inner.current.style.transform = ''
+    }
+
+    // Safari dispara gestos propios de zoom: también se frenan.
+    const stopGesture = (e: Event) => e.preventDefault()
+
+    el.addEventListener('touchstart', start, { passive: false })
+    el.addEventListener('touchmove', move, { passive: false })
+    el.addEventListener('touchend', end, { passive: false })
+    el.addEventListener('touchcancel', cancel)
+    el.addEventListener('gesturestart', stopGesture)
+    el.addEventListener('gesturechange', stopGesture)
+    return () => {
+      el.removeEventListener('touchstart', start)
+      el.removeEventListener('touchmove', move)
+      el.removeEventListener('touchend', end)
+      el.removeEventListener('touchcancel', cancel)
+      el.removeEventListener('gesturestart', stopGesture)
+      el.removeEventListener('gesturechange', stopGesture)
+    }
+  }, [])
 
   if (failed) {
     return <div className="flex h-full items-center justify-center px-8 text-center text-[14px] text-white/60">No se pudo abrir este documento.</div>
@@ -285,15 +327,8 @@ export function MobilePdf({
         refreshNear()
         report()
       }}
-      onTouchStart={onTouchStart}
-      onTouchMove={onTouchMove}
-      onTouchEnd={onTouchEnd}
-      onTouchCancel={() => {
-        touch.current = null
-        pinch.current = null
-        if (inner.current) inner.current.style.transform = ''
-      }}
       className="h-full w-full overflow-auto overscroll-contain [-webkit-overflow-scrolling:touch]"
+      // Sin pinch-zoom del navegador: el pellizco lo maneja el lector.
       style={{ touchAction: z > 1.01 ? 'pan-x pan-y' : 'pan-y' }}
     >
       {!pages ? (

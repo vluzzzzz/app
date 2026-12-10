@@ -83,6 +83,34 @@ export function folderContents(
   }
 }
 
+/** Última modificación de una carpeta: lo más nuevo adentro (o cuándo se creó). */
+export function folderModified(
+  folders: RamoFolder[],
+  files: Pick<RamoFile, 'folder_id' | 'created_at'>[] | null,
+  fid: string,
+): string | null {
+  const ids = new Set<string>([fid])
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const f of folders)
+      if (f.parentId && ids.has(f.parentId) && !ids.has(f.id)) {
+        ids.add(f.id)
+        grew = true
+      }
+  }
+  let best = folders.find((f) => f.id === fid)?.createdAt ?? null
+  for (const f of files ?? []) if (f.folder_id && ids.has(f.folder_id) && (!best || f.created_at > best)) best = f.created_at
+  return best
+}
+
+/** "19 jun" este año, "3 feb 2021" si es de otro año (como Drive). */
+export function shortDate(iso: string): string {
+  const d = new Date(iso)
+  const m = MONTH_NAMES[d.getMonth()].slice(0, 3).toLowerCase()
+  return d.getFullYear() === new Date().getFullYear() ? `${d.getDate()} ${m}` : `${d.getDate()} ${m} ${d.getFullYear()}`
+}
+
 /** Hojas a dibujar en la carpeta (0, 1 o 2). */
 export const folderSheets = (c: { files: number; folders: number }) => Math.min(2, c.files + c.folders)
 
@@ -778,8 +806,13 @@ export function RamoFiles({
                     <FolderGlyph rgb={folderRgb(subject.color)} className="h-[18px] w-[18px] shrink-0" />
                     <span className="truncate font-medium text-ink">{f.name}</span>
                   </button>
+                  <span className="hidden tabular-nums text-ink/55 sm:block">
+                    {(() => {
+                      const at = folderModified(folders, allFiles, f.id)
+                      return at ? fmtDate(at) : '—'
+                    })()}
+                  </span>
                   <span className="hidden text-ink/40 sm:block">—</span>
-                  <span className="hidden text-ink/55 sm:block">{contentsText(contentsOf(f.id))}</span>
                   <div className="relative flex justify-end">
                     <div className="relative">
                       <button

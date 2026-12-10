@@ -85,6 +85,8 @@ export type RamoFolder = {
   name: string
   /** null = está en la raíz del ramo. */
   parentId: string | null
+  /** Cuándo se creó (las carpetas viejas no la tienen). */
+  createdAt?: string
 }
 
 /** Elemento fijado en "Accesos directos" de la barra lateral. */

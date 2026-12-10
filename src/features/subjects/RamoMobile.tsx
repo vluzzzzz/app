@@ -26,7 +26,7 @@ import { useWorkspace, wsActions } from '../workspace/store'
 import { fileSize } from '../social/ui'
 import { useSocial } from '../social/store'
 import { FolderArt, FolderGlyph, folderRgb } from './FolderArt'
-import { FileThumb, childFolders, contentsText, fileIcon, folderContents, folderSheets } from './RamoFiles'
+import { FileThumb, childFolders, fileIcon, folderContents, folderModified, folderSheets, shortDate } from './RamoFiles'
 import { useMobileChrome } from './mobile/chrome'
 import { SubjectDetail } from './SubjectDetail'
 import { MobileViewer } from './mobile/MobileViewer'
@@ -679,17 +679,14 @@ function FilesPanel({ subject, folder, navigate }: { subject: Subject; folder: s
             <>
               {shownFolders.length > 0 &&
                 (view === 'list' ? (
-                  <div
-                    className={`divide-y divide-ink/[0.05] overflow-hidden rounded-2xl bg-[rgb(var(--card))] ring-1 ring-ink/[0.06] transition-opacity ${
-                      selecting ? 'pointer-events-none opacity-40' : ''
-                    }`}
-                  >
+                  <div className={`space-y-1.5 transition-opacity ${selecting ? 'pointer-events-none opacity-40' : ''}`}>
                     {shownFolders.map((f) => (
                       <FolderRow
                         key={f.id}
                         folder={f}
                         rgb={color}
-                        detail={contentsText(contentsOf(f.id))}
+                        sheets={folderSheets(contentsOf(f.id))}
+                        modified={folderModified(folders, allFiles, f.id)}
                         onOpen={() => goFolder(f.id)}
                         onMenu={() => setFolderMenu(f)}
                       />
@@ -727,7 +724,7 @@ function FilesPanel({ subject, folder, navigate }: { subject: Subject; folder: s
 
               {shownFiles.length > 0 &&
                 (view === 'list' ? (
-                  <div className="mt-1 divide-y divide-ink/[0.05] overflow-hidden rounded-2xl bg-[rgb(var(--card))] ring-1 ring-ink/[0.06]">
+                  <div className="mt-1 space-y-1.5">
                     {sortedFiles!.map((f) => (
                       <FileItem
                         key={f.id}
@@ -976,32 +973,36 @@ function FolderTile({
 function FolderRow({
   folder,
   rgb,
-  detail,
+  sheets,
+  modified,
   onOpen,
   onMenu,
 }: {
   folder: RamoFolder
   rgb: string
-  detail: string
+  sheets: number
+  modified: string | null
   onOpen: () => void
   onMenu: () => void
 }) {
   return (
-    <div className="flex min-h-[54px] items-center gap-3 px-3 active:bg-ink/[0.03]">
-      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 py-2 text-left outline-none">
-        <FolderGlyph rgb={rgb} className="h-[22px] w-[22px] shrink-0" />
+    <div className="flex min-h-[64px] items-center gap-3 rounded-2xl bg-[rgb(var(--card))] pl-3 pr-1 ring-1 ring-ink/[0.05] active:bg-ink/[0.03]">
+      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3.5 py-2.5 text-left outline-none">
+        <span className="w-[38px] shrink-0">
+          <FolderArt rgb={rgb} sheets={sheets} />
+        </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[14.5px] font-medium text-ink">{folder.name}</span>
-          <span className="mt-0.5 block text-[12px] text-ink/45">{detail}</span>
+          <span className="block truncate text-[15px] font-medium text-ink">{folder.name}</span>
+          {modified && <span className="mt-0.5 block text-[12.5px] text-ink/45">Modificado {shortDate(modified)}</span>}
         </span>
       </button>
       <button
         type="button"
         onClick={onMenu}
         aria-label={`Opciones de ${folder.name}`}
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink/35 active:bg-ink/[0.08]"
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink/40 active:bg-ink/[0.08]"
       >
-        <DotsIcon className="h-4 w-4" />
+        <DotsIcon className="h-[18px] w-[18px] rotate-90" />
       </button>
     </div>
   )
@@ -1145,9 +1146,9 @@ function FileItem({
       }}
       onPointerDown={(e) => e.stopPropagation()}
       aria-label={`Opciones de ${file.name}`}
-      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink/35 active:bg-ink/[0.08]"
+      className={`flex shrink-0 items-center justify-center rounded-full text-ink/40 active:bg-ink/[0.08] ${view === 'list' ? 'h-10 w-10' : 'h-9 w-9'}`}
     >
-      <DotsIcon className="h-4 w-4" />
+      <DotsIcon className={view === 'list' ? 'h-[18px] w-[18px] rotate-90' : 'h-4 w-4'} />
     </button>
   )
 
@@ -1158,22 +1159,22 @@ function FileItem({
         role="button"
         tabIndex={0}
         aria-pressed={selecting ? selected : undefined}
-        className={`flex min-h-[54px] select-none items-center gap-3 px-3 py-2 text-left [-webkit-touch-callout:none] ${
-          selected ? 'bg-ink/[0.06]' : 'active:bg-ink/[0.03]'
+        className={`flex min-h-[64px] select-none items-center gap-3 rounded-2xl pl-3 pr-1 text-left ring-1 transition-colors [-webkit-touch-callout:none] ${
+          selected ? 'bg-ink/[0.07] ring-ink/40' : 'bg-[rgb(var(--card))] ring-ink/[0.05] active:bg-ink/[0.03]'
         }`}
       >
         {selecting ? (
-          <SelectMark selected={selected} />
-        ) : (
-          <span className="shrink-0 text-ink/45 [&>svg]:h-[19px] [&>svg]:w-[19px]">{fileIcon(file)}</span>
-        )}
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[14.5px] font-medium text-ink">{file.name}</span>
-          <span className="mt-0.5 flex items-center gap-1.5 text-[12px] text-ink/45">
-            <span>{kind}</span>
-            <span className="text-ink/25">·</span>
-            <span className="tabular-nums">{size}</span>
+          <span className="flex w-[38px] shrink-0 justify-center">
+            <SelectMark selected={selected} />
           </span>
+        ) : (
+          <span className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[10px] bg-ink/[0.05] text-ink/55 [&>svg]:h-[19px] [&>svg]:w-[19px]">
+            {fileIcon(file)}
+          </span>
+        )}
+        <span className="min-w-0 flex-1 py-2.5">
+          <span className="block truncate text-[15px] font-medium text-ink">{file.name}</span>
+          <span className="mt-0.5 block text-[12.5px] text-ink/45">Modificado {shortDate(file.created_at)}</span>
         </span>
         {dots}
       </div>

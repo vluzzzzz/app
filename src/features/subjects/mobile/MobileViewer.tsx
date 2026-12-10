@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { animate, motion, Reorder, useMotionValue, useDragControls } from 'framer-motion'
+import { animate, motion, Reorder, useMotionValue, useDragControls, useTransform } from 'framer-motion'
 import { openFile, type RamoFile } from '../../../lib/files'
 import { bytesOf, loadPdf, saveBytes } from '../../workspace/pdf'
 import { searchDoc } from '../../workspace/PdfViewer'
@@ -100,6 +100,18 @@ export function MobileViewer({
   const [hitAt, setHitAt] = useState(0)
   const [jump, setJump] = useState<{ page: number; n: number } | null>(null)
   const x = useMotionValue(0)
+  // Bajar el visor arrastrando la barra de arriba (como cerrar una foto en el celular).
+  const pull = useMotionValue(0)
+  const pullControls = useDragControls()
+  const pullScale = useTransform(pull, [0, 400], [1, 0.9])
+  const pullRadius = useTransform(pull, [0, 120], [0, 28])
+
+  useEffect(() => {
+    if (open) {
+      pull.set(0)
+      return
+    }
+  }, [open, pull])
   const tabsRef = useRef<HTMLDivElement>(null)
   const hideTabBar = useMobileChrome((s) => s.hide)
 
@@ -191,13 +203,25 @@ export function MobileViewer({
   return createPortal(
     <motion.div
       initial={false}
-      animate={open ? { opacity: 1, y: 0, pointerEvents: 'auto' } : { opacity: 0, y: 24, pointerEvents: 'none' }}
+      drag={open ? 'y' : false}
+      dragControls={pullControls}
+      dragListener={false}
+      dragConstraints={{ top: 0, bottom: 0 }}
+      dragElastic={{ top: 0, bottom: 0.9 }}
+      dragMomentum={false}
+      onDragEnd={(_, info) => {
+        if (info.offset.y > 110 || info.velocity.y > 650) onClose()
+      }}
+      style={{ y: pull, scale: pullScale, borderRadius: pullRadius }}
+      animate={open ? { opacity: 1, pointerEvents: 'auto' } : { opacity: 0, pointerEvents: 'none' }}
       transition={{ type: 'spring', bounce: 0, duration: 0.38 }}
       className="fixed inset-0 z-[48] flex flex-col bg-[#1c1c1e] text-white"
       aria-hidden={!open}
     >
       {/* Barra superior: volver, nombre y herramientas */}
-      <div className="shrink-0 pt-[env(safe-area-inset-top)]">
+      <div className="shrink-0 touch-none select-none pt-[env(safe-area-inset-top)]" onPointerDown={(e) => pullControls.start(e)}>
+        {/* Asa: indica que se puede bajar con el dedo */}
+        <div className="mx-auto mt-1.5 h-1 w-9 rounded-full bg-white/25" />
         <div className="flex h-12 items-center gap-1 px-1.5">
           <button type="button" onClick={onClose} aria-label="Volver a los archivos" className="flex h-10 w-10 items-center justify-center rounded-full active:bg-white/10">
             <ChevronLeft className="h-6 w-6" />
@@ -376,7 +400,7 @@ function OpenDocsSheet({
 }) {
   return (
     <GlassSheet open={open} onClose={onClose} title={`${docs.length} ${docs.length === 1 ? 'documento abierto' : 'documentos abiertos'}`}>
-      <Reorder.Group axis="y" values={docs.map((d) => d.key)} onReorder={onReorder} className="-mx-1 max-h-[52vh] space-y-2 overflow-y-auto px-1 py-1">
+      <Reorder.Group axis="y" values={docs.map((d) => d.key)} onReorder={onReorder} className="max-h-[52vh] space-y-1 overflow-y-auto">
         {docs.map((t) => (
           <DocRow key={t.key} tab={t} active={t.key === activeKey} onPick={() => onPick(t.key)} onClose={() => onCloseDoc(t.key)} />
         ))}
@@ -401,21 +425,28 @@ function DocRow({ tab, active, onPick, onClose }: { tab: WsTab; active: boolean;
       value={tab.key}
       dragListener={false}
       dragControls={controls}
-      className={`flex items-center gap-3 rounded-2xl bg-[rgb(var(--card))] p-2 pr-1 ${active ? 'ring-2 ring-ink/70' : 'ring-1 ring-ink/[0.08]'}`}
+      className={`flex items-center gap-3 rounded-2xl py-2 pl-2 pr-1 transition-colors ${active ? 'bg-ink/[0.07]' : 'bg-transparent'}`}
     >
       <button type="button" onClick={onPick} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-        <span className="flex h-14 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md bg-white ring-1 ring-ink/10">
+        <span
+          className={`flex h-[60px] w-[46px] shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white ${
+            active ? 'ring-2 ring-ink' : 'ring-1 ring-ink/10'
+          }`}
+        >
           <FileThumb file={asFile(tab)} />
         </span>
-        <span className="min-w-0">
-          <span className="block truncate text-[15px] font-medium text-ink">{shortName(tab.name)}</span>
-          <span className="block text-[12.5px] text-ink/45">{tab.kind === 'pdf' ? `PDF · página ${tab.view?.page ?? 1}` : 'Imagen'}</span>
+        <span className="min-w-0 flex-1">
+          <span className={`block truncate text-[15px] text-ink ${active ? 'font-semibold' : 'font-medium'}`}>{shortName(tab.name)}</span>
+          <span className="mt-0.5 block truncate text-[13px] text-ink/45">
+            {active ? 'Leyendo ahora · ' : ''}
+            {tab.kind === 'pdf' ? `Página ${tab.view?.page ?? 1}` : 'Imagen'}
+          </span>
         </span>
       </button>
       {/* Asa para reordenar */}
       <span
         onPointerDown={(e) => controls.start(e)}
-        className="flex h-10 w-8 touch-none items-center justify-center text-ink/30"
+        className="flex h-11 w-8 shrink-0 touch-none items-center justify-center text-ink/25"
         aria-label="Arrastrar para reordenar"
       >
         <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">
@@ -427,7 +458,12 @@ function DocRow({ tab, active, onPick, onClose }: { tab: WsTab; active: boolean;
           <circle cx="15" cy="17" r="1.5" />
         </svg>
       </span>
-      <button type="button" onClick={onClose} aria-label={`Cerrar ${tab.name}`} className="flex h-10 w-10 items-center justify-center rounded-full text-ink/45 active:bg-ink/[0.06]">
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label={`Cerrar ${tab.name}`}
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink/40 active:bg-ink/[0.06]"
+      >
         <CloseIcon className="h-4 w-4" />
       </button>
     </Reorder.Item>
