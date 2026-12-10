@@ -27,6 +27,7 @@ import { Brods } from './pages/Brods'
 import { RamoPage, NuevoRamoPage } from './pages/RamoPage'
 import { RamosMobile } from './pages/RamosMobile'
 import { RamoMobile } from './features/subjects/RamoMobile'
+import { useMobileChrome } from './features/subjects/mobile/chrome'
 import { SocialToast } from './features/social/ui'
 import { useSocialBoot } from './features/social/store'
 import { AuthGate } from './features/auth/AuthGate'
@@ -181,6 +182,7 @@ export default function App() {
   }, [accent, theme])
 
   const showTabBar = TAB_ROUTES.includes(route.name as TabId) || route.name === 'ramo'
+  const tabBarHidden = useMobileChrome((s) => s.hideTabBar > 0)
   const activeTab: TabId = route.name === 'ramo' ? 'ramos' : (route.name as TabId)
   const key =
     route.name === 'subject'
@@ -362,11 +364,11 @@ export default function App() {
       </div>
 
       {/* Velo degradado: el contenido se desvanece detrás de la nav flotante. */}
-      {showTabBar && !isDesktop && (
+      {showTabBar && !isDesktop && !tabBarHidden && (
         <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-32 bg-gradient-to-t from-[rgb(var(--surface))] via-[rgb(var(--surface))]/85 to-transparent" />
       )}
 
-      {showTabBar && !isDesktop && (
+      {showTabBar && !isDesktop && !tabBarHidden && (
         <TabBar
           active={activeTab}
           onChange={(t) => nav({ name: t } as Route)}

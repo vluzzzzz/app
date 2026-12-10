@@ -5,7 +5,8 @@ import type { DocView } from '../../workspace/store'
 
 /*
  * Lector de PDF del celular: páginas una debajo de otra al ancho de la
- * pantalla. Pellizcar amplía o reduce (1 = ajustado al ancho, hasta 4). Cada
+ * pantalla. Pellizcar amplía o reduce (1 = ajustado al ancho, hasta 4); doble
+ * toque vuelve a verlo normal, o amplía donde tocaste si ya estaba normal. Cada
  * documento recuerda su página, su zoom y su posición (vía `onView`), así al
  * volver a él queda exactamente donde estaba.
  */
@@ -80,6 +81,10 @@ export function MobilePdf({
   const [near, setNear] = useState<Set<number>>(new Set([0, 1]))
   const restored = useRef(false)
   const pinch = useRef<{ d: number; z: number; cx: number; cy: number; ratio: number } | null>(null)
+  /** Un dedo: dónde empezó y si se movió (para distinguir un toque de un arrastre). */
+  const touch = useRef<{ x: number; y: number; moved: boolean } | null>(null)
+  const lastTap = useRef<{ t: number; x: number; y: number } | null>(null)
+  const animating = useRef(false)
 
   // Documento y tamaño de cada página.
   useEffect(() => {
@@ -173,7 +178,40 @@ export function MobilePdf({
 
   /* ---- Pellizco: la vista se estira en vivo y al soltar se redibuja nítida ---- */
   const dist = (t: React.TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY)
+  /** Lleva el zoom a `next` alrededor de un punto de la pantalla, con una transición corta. */
+  const zoomTo = (next: number, cx: number, cy: number) => {
+    const el = scroller.current
+    const box = inner.current
+    if (!el || !box || animating.current) return
+    next = clampZ(next)
+    const k = next / z
+    if (Math.abs(k - 1) < 0.01) return
+    animating.current = true
+    const ox = el.scrollLeft + cx
+    const oy = el.scrollTop + cy
+    box.style.transformOrigin = `${ox}px ${oy}px`
+    box.style.transition = 'transform 220ms cubic-bezier(0.2, 0, 0, 1)'
+    box.style.transform = `scale(${k})`
+    window.setTimeout(() => {
+      box.style.transition = ''
+      box.style.transform = ''
+      setZ(next)
+      requestAnimationFrame(() => {
+        el.scrollLeft = Math.max(0, ox * k - cx)
+        el.scrollTop = Math.max(0, oy * k - cy)
+        animating.current = false
+        report()
+      })
+    }, 220)
+  }
+
   const onTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length === 1) {
+      touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, moved: false }
+      return
+    }
+    touch.current = null
+    lastTap.current = null
     if (e.touches.length !== 2) return
     const el = scroller.current!
     const rect = el.getBoundingClientRect()
@@ -186,6 +224,8 @@ export function MobilePdf({
     }
   }
   const onTouchMove = (e: React.TouchEvent) => {
+    const t0 = touch.current
+    if (t0 && e.touches.length === 1 && Math.hypot(e.touches[0].clientX - t0.x, e.touches[0].clientY - t0.y) > 10) t0.moved = true
     const p = pinch.current
     if (!p || e.touches.length !== 2) return
     e.preventDefault()
@@ -197,7 +237,23 @@ export function MobilePdf({
       inner.current.style.transform = `scale(${ratio})`
     }
   }
-  const onTouchEnd = () => {
+  const onTouchEnd = (e: React.TouchEvent) => {
+    // Doble toque: dos toques cortos y quietos, cerca uno del otro.
+    const t0 = touch.current
+    touch.current = null
+    if (t0 && !t0.moved && !pinch.current && e.changedTouches.length === 1) {
+      const now = Date.now()
+      const prev = lastTap.current
+      const rect = scroller.current!.getBoundingClientRect()
+      if (prev && now - prev.t < 300 && Math.hypot(t0.x - prev.x, t0.y - prev.y) < 30) {
+        lastTap.current = null
+        e.preventDefault()
+        if (z > 1.01) zoomTo(1, t0.x - rect.left, t0.y - rect.top)
+        else zoomTo(2.5, t0.x - rect.left, t0.y - rect.top)
+        return
+      }
+      lastTap.current = { t: now, x: t0.x, y: t0.y }
+    }
     const p = pinch.current
     if (!p) return
     pinch.current = null
@@ -232,7 +288,11 @@ export function MobilePdf({
       onTouchStart={onTouchStart}
       onTouchMove={onTouchMove}
       onTouchEnd={onTouchEnd}
-      onTouchCancel={onTouchEnd}
+      onTouchCancel={() => {
+        touch.current = null
+        pinch.current = null
+        if (inner.current) inner.current.style.transform = ''
+      }}
       className="h-full w-full overflow-auto overscroll-contain [-webkit-overflow-scrolling:touch]"
       style={{ touchAction: z > 1.01 ? 'pan-x pan-y' : 'pan-y' }}
     >

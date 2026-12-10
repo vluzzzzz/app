@@ -9,6 +9,7 @@ import { FileThumb } from '../RamoFiles'
 import { GlassSheet } from '../../../components/ui/GlassSheet'
 import { ActionSheet } from './sheets'
 import { MobilePdf, usePageCount } from './MobilePdf'
+import { useMobileChrome } from './chrome'
 import {
   ChevronLeft,
   ChevronRight,
@@ -100,6 +101,10 @@ export function MobileViewer({
   const [jump, setJump] = useState<{ page: number; n: number } | null>(null)
   const x = useMotionValue(0)
   const tabsRef = useRef<HTMLDivElement>(null)
+  const hideTabBar = useMobileChrome((s) => s.hide)
+
+  // Leyendo, el documento manda: la barra de pestañas de Brody se esconde.
+  useEffect(() => (open ? hideTabBar() : undefined), [open, hideTabBar])
 
   useEffect(() => {
     const onResize = () => setWidth(window.innerWidth)
@@ -188,7 +193,7 @@ export function MobileViewer({
       initial={false}
       animate={open ? { opacity: 1, y: 0, pointerEvents: 'auto' } : { opacity: 0, y: 24, pointerEvents: 'none' }}
       transition={{ type: 'spring', bounce: 0, duration: 0.38 }}
-      className="fixed inset-0 z-[60] flex flex-col bg-[#1c1c1e] text-white"
+      className="fixed inset-0 z-[48] flex flex-col bg-[#1c1c1e] text-white"
       aria-hidden={!open}
     >
       {/* Barra superior: volver, nombre y herramientas */}
@@ -371,7 +376,7 @@ function OpenDocsSheet({
 }) {
   return (
     <GlassSheet open={open} onClose={onClose} title={`${docs.length} ${docs.length === 1 ? 'documento abierto' : 'documentos abiertos'}`}>
-      <Reorder.Group axis="y" values={docs.map((d) => d.key)} onReorder={onReorder} className="max-h-[52vh] space-y-2 overflow-y-auto pb-1">
+      <Reorder.Group axis="y" values={docs.map((d) => d.key)} onReorder={onReorder} className="-mx-1 max-h-[52vh] space-y-2 overflow-y-auto px-1 py-1">
         {docs.map((t) => (
           <DocRow key={t.key} tab={t} active={t.key === activeKey} onPick={() => onPick(t.key)} onClose={() => onCloseDoc(t.key)} />
         ))}

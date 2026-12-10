@@ -25,7 +25,7 @@ import { fileSize } from '../social/ui'
 import { useSocial } from '../social/store'
 import { FloatingMenu, GrowIn, GrowModal, itemIn } from '../../components/ui/Floating'
 import { revealRow } from '../../components/ui/Reveal'
-import { FolderArt, folderRgb } from './FolderArt'
+import { FolderArt, FolderGlyph, folderRgb } from './FolderArt'
 import {
   CheckIcon,
   ChevronRight,
@@ -54,6 +54,45 @@ const fmtDate = (iso: string) => {
   return `${d.getDate()} ${MONTH_NAMES[d.getMonth()].slice(0, 3).toLowerCase()} ${d.getFullYear()}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 export const childFolders = (folders: RamoFolder[], parentId: string | null) => folders.filter((f) => f.parentId === parentId)
+
+/**
+ * Qué hay dentro de una carpeta, contando todas sus subcarpetas: archivos (y
+ * recopilaciones) y carpetas. Con cualquiera de las dos, la carpeta se dibuja
+ * con hojas asomando.
+ */
+export function folderContents(
+  folders: RamoFolder[],
+  files: Pick<RamoFile, 'folder_id'>[] | null,
+  collections: Pick<Collection, 'folderId'>[],
+  fid: string,
+): { files: number; folders: number } {
+  const ids = new Set<string>([fid])
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const f of folders)
+      if (f.parentId && ids.has(f.parentId) && !ids.has(f.id)) {
+        ids.add(f.id)
+        grew = true
+      }
+  }
+  const inside = (id: string | null | undefined) => !!id && ids.has(id)
+  return {
+    files: (files ?? []).filter((f) => inside(f.folder_id)).length + collections.filter((c) => inside(c.folderId)).length,
+    folders: ids.size - 1,
+  }
+}
+
+/** Hojas a dibujar en la carpeta (0, 1 o 2). */
+export const folderSheets = (c: { files: number; folders: number }) => Math.min(2, c.files + c.folders)
+
+/** Texto de lo que tiene una carpeta ("3 archivos · 1 carpeta"). */
+export function contentsText(c: { files: number; folders: number }): string {
+  const parts: string[] = []
+  if (c.files) parts.push(`${c.files} ${c.files === 1 ? 'archivo' : 'archivos'}`)
+  if (c.folders) parts.push(`${c.folders} ${c.folders === 1 ? 'carpeta' : 'carpetas'}`)
+  return parts.join(' · ') || 'Vacía'
+}
 
 /** Menú contextual de un botón "...": sale del botón y no lo corta la tabla. */
 function Menu({
@@ -341,21 +380,8 @@ export function RamoFiles({
   const allFiles = summary?.files ?? null
   const collections = subject.collections ?? []
   const here = allFiles?.filter((f) => (f.folder_id ?? null) === folderId) ?? null
-  // Cuántos archivos tiene cada carpeta (contando sus subcarpetas).
-  const countIn = (fid: string): number => {
-    if (!allFiles) return 0
-    const ids = new Set<string>([fid])
-    let grew = true
-    while (grew) {
-      grew = false
-      for (const f of folders)
-        if (f.parentId && ids.has(f.parentId) && !ids.has(f.id)) {
-          ids.add(f.id)
-          grew = true
-        }
-    }
-    return allFiles.filter((f) => f.folder_id && ids.has(f.folder_id)).length + collections.filter((c) => c.folderId && ids.has(c.folderId)).length
-  }
+  // Qué hay en cada carpeta (contando sus subcarpetas).
+  const contentsOf = (fid: string) => folderContents(folders, allFiles, collections, fid)
 
   const q = fold(query.trim())
   const shownFolders = q ? subfolders.filter((f) => fold(f.name).includes(q)) : subfolders
@@ -517,6 +543,35 @@ export function RamoFiles({
     )
   }
 
+  const folderMenuItems = (f: RamoFolder) => [
+    {
+      label: 'Fijar en accesos',
+      icon: <PinOutlineIcon />,
+      onClick: () => {
+        addShortcut({ kind: 'folder', subjectId: subject.id, folderId: f.id, label: f.name })
+        setMenuFor(null)
+        notify('Fijado en accesos directos.')
+      },
+    },
+    {
+      label: 'Renombrar',
+      icon: <PencilIcon />,
+      onClick: () => {
+        setDialog({ kind: 'renameFolder', folder: f })
+        setMenuFor(null)
+      },
+    },
+    {
+      label: 'Borrar carpeta',
+      icon: <TrashIcon />,
+      danger: true,
+      onClick: () => {
+        setDialog({ kind: 'confirmFolder', folder: f })
+        setMenuFor(null)
+      },
+    },
+  ]
+
   /* ---------- Tarjetas de cuadrícula ---------- */
 
   const fileCard = (f: RamoFile) => {
@@ -563,7 +618,11 @@ export function RamoFiles({
   }
 
   const empty =
-    shownFiles && shownFiles.length === 0 && shownCollections.length === 0 && uploading.length === 0
+    shownFiles &&
+    shownFiles.length === 0 &&
+    shownCollections.length === 0 &&
+    uploading.length === 0 &&
+    (view !== 'list' || shownFolders.length === 0)
 
   return (
     <div
@@ -621,8 +680,8 @@ export function RamoFiles({
 
       <div className="mt-5 min-h-0 flex-1 overflow-y-auto pb-6 [scrollbar-width:thin]">
         <GrowIn key={folderId ?? 'root'}>
-          {/* Carpetas: mismo diseño en las tres vistas */}
-          {shownFolders.length > 0 && (
+          {/* Carpetas en cuadrícula (en la vista de lista van como filas, arriba de los archivos) */}
+          {shownFolders.length > 0 && view !== 'list' && (
             <>
               <h3 className="mb-3 text-[13px] font-semibold text-ink/45">Carpetas</h3>
               <motion.div initial="initial" animate="animate" variants={stagger} className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
@@ -636,12 +695,10 @@ export function RamoFiles({
                       className="flex w-full flex-col items-center rounded-xl p-3 text-center outline-none transition-colors hover:bg-ink/[0.04] focus-visible:bg-ink/[0.05]"
                     >
                       <span className="w-[76px] transition-transform duration-300 ease-out group-hover:-translate-y-0.5">
-                        <FolderArt rgb={folderRgb(subject.color)} sheets={Math.min(2, countIn(f.id))} />
+                        <FolderArt rgb={folderRgb(subject.color)} sheets={folderSheets(contentsOf(f.id))} />
                       </span>
                       <span className="mt-1.5 line-clamp-1 w-full text-[13.5px] font-medium text-ink">{f.name}</span>
-                      <span className="text-[12px] text-ink/45">
-                        {countIn(f.id)} {countIn(f.id) === 1 ? 'archivo' : 'archivos'}
-                      </span>
+                      <span className="text-[12px] text-ink/45">{contentsText(contentsOf(f.id))}</span>
                     </motion.button>
                     <div className="absolute right-1.5 top-1.5">
                       <button
@@ -657,34 +714,7 @@ export function RamoFiles({
                         {menuFor === f.id && (
                           <Menu
                             onClose={() => setMenuFor(null)}
-                            items={[
-                              {
-                                label: 'Fijar en accesos',
-                                icon: <PinOutlineIcon />,
-                                onClick: () => {
-                                  addShortcut({ kind: 'folder', subjectId: subject.id, folderId: f.id, label: f.name })
-                                  setMenuFor(null)
-                                  notify('Fijado en accesos directos.')
-                                },
-                              },
-                              {
-                                label: 'Renombrar',
-                                icon: <PencilIcon />,
-                                onClick: () => {
-                                  setDialog({ kind: 'renameFolder', folder: f })
-                                  setMenuFor(null)
-                                },
-                              },
-                              {
-                                label: 'Borrar carpeta',
-                                icon: <TrashIcon />,
-                                danger: true,
-                                onClick: () => {
-                                  setDialog({ kind: 'confirmFolder', folder: f })
-                                  setMenuFor(null)
-                                },
-                              },
-                            ]}
+                            items={folderMenuItems(f)}
                           />
                         )}
                       </AnimatePresence>
@@ -696,7 +726,7 @@ export function RamoFiles({
           )}
 
           {/* Archivos */}
-          <h3 className={`mb-2 text-[13px] font-semibold text-ink/45 ${shownFolders.length > 0 ? 'mt-6' : ''}`}>Archivos</h3>
+          {view !== 'list' && <h3 className={`mb-2 text-[13px] font-semibold text-ink/45 ${shownFolders.length > 0 ? 'mt-6' : ''}`}>Archivos</h3>}
           {loadError ? (
             <p className="rounded-xl border border-ink/[0.08] px-4 py-5 text-center text-[14px] text-ink/55">{loadError}</p>
           ) : !shownFiles ? (
@@ -732,6 +762,41 @@ export function RamoFiles({
                   <span className="hidden sm:block" />
                   <span className="hidden sm:block" />
                 </div>
+              ))}
+              {shownFolders.map((f) => (
+                <motion.div
+                  variants={revealRow}
+                  key={`d${f.id}`}
+                  className="group grid grid-cols-[minmax(0,1fr)_40px] items-center border-t border-ink/[0.06] px-3 text-[14px] transition-colors hover:bg-ink/[0.025] sm:grid-cols-[minmax(0,1fr)_170px_110px_40px]"
+                  style={{ height: 48 }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => navigate({ name: 'ramo', id: subject.id, tab: 'archivos', folder: f.id })}
+                    className="flex min-w-0 items-center gap-2.5 py-2 text-left"
+                  >
+                    <FolderGlyph rgb={folderRgb(subject.color)} className="h-[18px] w-[18px] shrink-0" />
+                    <span className="truncate font-medium text-ink">{f.name}</span>
+                  </button>
+                  <span className="hidden text-ink/40 sm:block">—</span>
+                  <span className="hidden text-ink/55 sm:block">{contentsText(contentsOf(f.id))}</span>
+                  <div className="relative flex justify-end">
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setMenuFor(menuFor === `d${f.id}` ? null : `d${f.id}`)}
+                        aria-label="Opciones de la carpeta"
+                        aria-expanded={menuFor === `d${f.id}`}
+                        className="flex h-8 w-8 items-center justify-center rounded-md text-ink/40 opacity-0 transition-opacity hover:bg-ink/[0.06] hover:text-ink group-hover:opacity-100 aria-expanded:opacity-100 group-focus-within:opacity-100 max-lg:opacity-100"
+                      >
+                        <DotsIcon className="h-4 w-4" />
+                      </button>
+                      <AnimatePresence>
+                        {menuFor === `d${f.id}` && <Menu onClose={() => setMenuFor(null)} items={folderMenuItems(f)} />}
+                      </AnimatePresence>
+                    </div>
+                  </div>
+                </motion.div>
               ))}
               {sortedCollections.map((c) => (
                 <motion.div

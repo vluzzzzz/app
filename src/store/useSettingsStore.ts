@@ -7,8 +7,8 @@ import { persist } from 'zustand/middleware'
  */
 export type FilesView = 'list' | 'preview'
 export type FilesSort = 'name' | 'date' | 'size' | 'type'
-/** Celular: lista, íconos o previsualización (miniaturas reales). */
-export type MobileFilesView = 'list' | 'icons' | 'preview'
+/** Celular: lista o cuadros con previsualización (miniaturas reales). */
+export type MobileFilesView = 'list' | 'preview'
 
 type State = {
   /** Cómo se muestran los archivos dentro de un ramo. */
@@ -48,11 +48,13 @@ export const useSettingsStore = create<State>()(
     }),
     {
       name: 'ui.settings',
-      version: 3,
+      version: 4,
       // v3 unifica "iconos" con la vista previa (misma cuadrícula con miniaturas).
       migrate: (persisted: unknown) => {
         const state = persisted as Record<string, unknown>
         if (state && state.filesView === 'icons') state.filesView = 'preview'
+        // v4: en el celular también quedan solo lista y cuadros.
+        if (state && state.mobileFilesView === 'icons') state.mobileFilesView = 'preview'
         return state as never
       },
     },

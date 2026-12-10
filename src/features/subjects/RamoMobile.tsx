@@ -26,7 +26,8 @@ import { useWorkspace, wsActions } from '../workspace/store'
 import { fileSize } from '../social/ui'
 import { useSocial } from '../social/store'
 import { FolderArt, FolderGlyph, folderRgb } from './FolderArt'
-import { FileThumb, childFolders, fileIcon } from './RamoFiles'
+import { FileThumb, childFolders, contentsText, fileIcon, folderContents, folderSheets } from './RamoFiles'
+import { useMobileChrome } from './mobile/chrome'
 import { SubjectDetail } from './SubjectDetail'
 import { MobileViewer } from './mobile/MobileViewer'
 import { ActionSheet, NameSheet, type SheetAction } from './mobile/sheets'
@@ -35,13 +36,11 @@ import {
   CheckIcon,
   ChevronLeft,
   ChevronRight,
-  CloseIcon,
   DotsIcon,
   DownloadIcon,
   FileTextIcon,
   FolderPlusIcon,
   GridIcon,
-  ImageIcon,
   LayersIcon,
   ListIcon,
   PencilIcon,
@@ -55,7 +54,7 @@ import {
 /*
  * Celular: interior de un ramo. Arriba, el volver, la carpeta del color del
  * ramo, el nombre y su menú; debajo, el selector Archivos | Calculadora.
- * Archivos es un explorador de dos columnas con tres vistas (lista, íconos y
+ * Archivos es un explorador con dos vistas (lista y cuadros con
  * previsualización) y selección múltiple por pulsación larga. Los documentos se
  * abren en el visor a pantalla completa compartido con PC.
  */
@@ -78,6 +77,7 @@ type Dialog =
   | { kind: 'renameFolder'; folder: RamoFolder }
   | { kind: 'renameFile'; file: RamoFile }
   | { kind: 'move'; file: RamoFile }
+  | { kind: 'moveMany' }
   | null
 
 export function RamoMobile({
@@ -281,6 +281,8 @@ function FilesPanel({ subject, folder, navigate }: { subject: Subject; folder: s
   const subfolders = childFolders(folders, effectiveFolder)
 
   const allFiles = summary?.files ?? null
+  const collections = subject.collections ?? []
+  const contentsOf = (fid: string) => folderContents(folders, allFiles, collections, fid)
   const here = allFiles ? allFiles.filter((f) => (f.folder_id ?? null) === effectiveFolder) : null
 
   // Al cambiar de carpeta (o de ramo) se sale del modo selección y se limpia la búsqueda.
@@ -418,6 +420,28 @@ function FilesPanel({ subject, folder, navigate }: { subject: Subject; folder: s
   const allSelected = visibleIds.length > 0 && visibleIds.every((id) => sel.includes(id))
   const toggleAll = () => setSel(allSelected ? [] : visibleIds)
 
+  const hideTabBar = useMobileChrome((s) => s.hide)
+  useEffect(() => (selecting ? hideTabBar() : undefined), [selecting, hideTabBar])
+
+  const moveSelected = async (to: string | null) => {
+    const list = selectedFiles.filter((f) => (f.folder_id ?? null) !== to)
+    cancelSelection()
+    if (!list.length) return
+    await run(async () => {
+      for (const f of list) await moveFile(f.id, to)
+    }, list.length === 1 ? 'Archivo movido.' : `${list.length} archivos movidos.`)
+  }
+
+  const deleteSelected = async () => {
+    const list = selectedFiles
+    if (!list.length) return
+    if (!confirm(list.length === 1 ? `¿Borrar "${list[0].name}"?` : `¿Borrar ${list.length} archivos? Esta acción no se puede deshacer.`)) return
+    cancelSelection()
+    await run(async () => {
+      for (const f of list) await deleteFile(f.id)
+    }, list.length === 1 ? 'Archivo borrado.' : `${list.length} archivos borrados.`)
+  }
+
   const openSelected = () => {
     if (!openable.length) {
       notify('Los archivos seleccionados no se pueden abrir aquí.')
@@ -490,9 +514,20 @@ function FilesPanel({ subject, folder, navigate }: { subject: Subject; folder: s
   }))
 
   const moving = dialog?.kind === 'move' ? dialog.file : null
+  const destinations = (onPick: (to: string | null) => void, skip?: string | null): SheetAction[] => [
+    { label: subject.name, icon: <FolderGlyph rgb={color} className="h-5 w-5" />, onClick: () => onPick(null) },
+    ...folders
+      .filter((f) => f.id !== skip)
+      .map((f) => ({
+        label: pathOf(f.id) || f.name,
+        icon: <FolderGlyph rgb={color} soft className="h-5 w-5" />,
+        onClick: () => onPick(f.id),
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'es', { numeric: true })),
+  ]
   const moveActions: SheetAction[] = moving
     ? [
-        { label: 'Ramo (raíz)', icon: <FolderGlyph rgb={color} className="h-5 w-5" />, onClick: () => void doMove(moving, null) },
+        { label: subject.name, icon: <FolderGlyph rgb={color} className="h-5 w-5" />, onClick: () => void doMove(moving, null) },
         ...folders
           .filter((f) => f.id !== moving.folder_id)
           .map((f) => ({
@@ -514,6 +549,42 @@ function FilesPanel({ subject, folder, navigate }: { subject: Subject; folder: s
     <>
       <div className="flex h-full min-h-0 flex-col">
         <div className="shrink-0 px-5 pt-3">
+          <AnimatePresence mode="popLayout" initial={false}>
+            {selecting ? (
+              <motion.div
+                key="sel"
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.18 }}
+                className="flex h-[86px] items-center gap-2"
+              >
+                <button
+                  type="button"
+                  onClick={cancelSelection}
+                  className="h-10 shrink-0 rounded-full px-3 text-[15px] font-medium text-ink/70 active:bg-ink/[0.06]"
+                >
+                  Cancelar
+                </button>
+                <p className="min-w-0 flex-1 text-center text-[16px] font-semibold tabular-nums text-ink">
+                  {sel.length === 0 ? 'Selecciona archivos' : `${sel.length} ${sel.length === 1 ? 'seleccionado' : 'seleccionados'}`}
+                </p>
+                <button
+                  type="button"
+                  onClick={toggleAll}
+                  className="h-10 shrink-0 rounded-full px-3 text-[15px] font-medium text-ink active:bg-ink/[0.06]"
+                >
+                  {allSelected ? 'Ninguno' : 'Todos'}
+                </button>
+              </motion.div>
+            ) : (
+              <motion.div
+                key="tools"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 6 }}
+                transition={{ duration: 0.18 }}
+              >
           {/* Ruta entre carpetas + vistas + orden */}
           <div className="flex items-center gap-1.5">
             {effectiveFolder && (
@@ -530,9 +601,9 @@ function FilesPanel({ subject, folder, navigate }: { subject: Subject; folder: s
               <button
                 type="button"
                 onClick={() => goFolder(null)}
-                className={`shrink-0 rounded px-1 py-1 ${effectiveFolder ? 'text-ink/45' : 'font-semibold text-ink'}`}
+                className={`max-w-[150px] shrink-0 truncate rounded px-1 py-1 ${effectiveFolder ? 'text-ink/45' : 'font-semibold text-ink'}`}
               >
-                Ramo
+                {subject.name}
               </button>
               {trail.map((f) => (
                 <span key={f.id} className="flex shrink-0 items-center gap-0.5">
@@ -590,6 +661,9 @@ function FilesPanel({ subject, folder, navigate }: { subject: Subject; folder: s
               <PlusIcon className="h-5 w-5" />
             </button>
           </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-40 pt-4 [scrollbar-width:thin]">
@@ -603,23 +677,41 @@ function FilesPanel({ subject, folder, navigate }: { subject: Subject; folder: s
             </div>
           ) : (
             <>
-              {shownFolders.length > 0 && (
-                <div className="grid grid-cols-2 gap-x-3 gap-y-4">
-                  {shownFolders.map((f) => (
-                    <FolderTile
-                      key={f.id}
-                      folder={f}
-                      rgb={color}
-                      sheets={Math.min(2, (allFiles ?? []).filter((x) => x.folder_id === f.id).length)}
-                      onOpen={() => goFolder(f.id)}
-                      onMenu={() => setFolderMenu(f)}
-                    />
-                  ))}
-                </div>
-              )}
+              {shownFolders.length > 0 &&
+                (view === 'list' ? (
+                  <div
+                    className={`divide-y divide-ink/[0.05] overflow-hidden rounded-2xl bg-[rgb(var(--card))] ring-1 ring-ink/[0.06] transition-opacity ${
+                      selecting ? 'pointer-events-none opacity-40' : ''
+                    }`}
+                  >
+                    {shownFolders.map((f) => (
+                      <FolderRow
+                        key={f.id}
+                        folder={f}
+                        rgb={color}
+                        detail={contentsText(contentsOf(f.id))}
+                        onOpen={() => goFolder(f.id)}
+                        onMenu={() => setFolderMenu(f)}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className={`grid grid-cols-2 gap-x-3 gap-y-4 transition-opacity ${selecting ? 'pointer-events-none opacity-40' : ''}`}>
+                    {shownFolders.map((f) => (
+                      <FolderTile
+                        key={f.id}
+                        folder={f}
+                        rgb={color}
+                        sheets={folderSheets(contentsOf(f.id))}
+                        onOpen={() => goFolder(f.id)}
+                        onMenu={() => setFolderMenu(f)}
+                      />
+                    ))}
+                  </div>
+                ))}
 
               {shownFiles.length > 0 && shownFolders.length > 0 && (
-                <h2 className="mb-1.5 mt-6 px-1 text-[13px] font-semibold text-ink/45">Archivos</h2>
+                <h2 className={`mb-1.5 px-1 text-[13px] font-semibold text-ink/45 ${view === 'list' ? 'mt-5' : 'mt-6'}`}>Archivos</h2>
               )}
 
               {uploading.length > 0 && (
@@ -650,7 +742,7 @@ function FilesPanel({ subject, folder, navigate }: { subject: Subject; folder: s
                     ))}
                   </div>
                 ) : (
-                  <div className={`mt-1 grid grid-cols-2 gap-x-3 ${view === 'preview' ? 'gap-y-5' : 'gap-y-4'}`}>
+                  <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-5">
                     {sortedFiles!.map((f) => (
                       <FileItem
                         key={f.id}
@@ -766,6 +858,13 @@ function FilesPanel({ subject, folder, navigate }: { subject: Subject; folder: s
         actions={moveActions}
       />
 
+      <ActionSheet
+        open={dialog?.kind === 'moveMany'}
+        onClose={() => setDialog(null)}
+        title={`Mover ${sel.length} ${sel.length === 1 ? 'archivo' : 'archivos'} a…`}
+        actions={destinations((to) => void moveSelected(to))}
+      />
+
       <MobileViewer
         subjectId={subject.id}
         open={viewer}
@@ -778,39 +877,28 @@ function FilesPanel({ subject, folder, navigate }: { subject: Subject; folder: s
           <AnimatePresence>
             {selecting && (
               <motion.div
-                initial={{ opacity: 0, y: 24 }}
+                initial={{ opacity: 0, y: 40 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 24 }}
-                transition={{ type: 'spring', bounce: 0, duration: 0.32 }}
-                className="fixed inset-x-0 bottom-[calc(max(1rem,env(safe-area-inset-bottom))+5.5rem)] z-[45] mx-auto max-w-md px-4"
+                exit={{ opacity: 0, y: 40 }}
+                transition={{ type: 'spring', bounce: 0, duration: 0.34 }}
+                className="fixed inset-x-0 bottom-0 z-[45] mx-auto max-w-md px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
               >
-                <div className="glass-strong glass-highlight flex items-center gap-1.5 rounded-2xl p-2 pl-3.5 shadow-[0_14px_34px_-14px_rgb(0_0_0/0.4)]">
-                  <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink">
-                    {sel.length} {sel.length === 1 ? 'seleccionado' : 'seleccionados'}
-                  </span>
-                  <button
+                <div className="glass-strong glass-highlight flex items-center gap-1.5 rounded-[30px] p-2 shadow-[0_16px_38px_-16px_rgb(0_0_0/0.45)]">
+                  <SelectionAction label="Mover" disabled={!sel.length} onClick={() => setDialog({ kind: 'moveMany' })}>
+                    <FolderPlusIcon />
+                  </SelectionAction>
+                  <SelectionAction label="Borrar" danger disabled={!sel.length} onClick={() => void deleteSelected()}>
+                    <TrashIcon />
+                  </SelectionAction>
+                  <motion.button
                     type="button"
-                    onClick={toggleAll}
-                    className="h-9 shrink-0 rounded-lg px-2.5 text-[13px] font-medium text-ink/65 active:bg-ink/[0.06]"
-                  >
-                    {allSelected ? 'Ninguno' : 'Todos'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={cancelSelection}
-                    aria-label="Cancelar selección"
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink/55 active:bg-ink/[0.06]"
-                  >
-                    <CloseIcon className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
+                    whileTap={{ scale: 0.97 }}
                     onClick={openSelected}
                     disabled={!openable.length}
-                    className="raised h-10 shrink-0 rounded-xl bg-ink px-4 text-[14px] font-semibold text-surface disabled:opacity-40"
+                    className="h-14 min-w-0 flex-1 truncate rounded-[24px] bg-ink px-4 text-[16px] font-semibold text-surface transition-opacity disabled:opacity-35"
                   >
-                    {openable.length ? `Abrir ${openable.length}` : 'Abrir'}
-                  </button>
+                    {openable.length ? `Abrir ${openable.length} ${openable.length === 1 ? 'archivo' : 'archivos'}` : 'Abrir'}
+                  </motion.button>
                 </div>
               </motion.div>
             )}
@@ -824,8 +912,7 @@ function FilesPanel({ subject, folder, navigate }: { subject: Subject; folder: s
 function MobileViewToggle({ value, onChange }: { value: MobileFilesView; onChange: (v: MobileFilesView) => void }) {
   const options: { id: MobileFilesView; label: string; icon: ReactNode }[] = [
     { id: 'list', label: 'Vista de lista', icon: <ListIcon /> },
-    { id: 'icons', label: 'Vista de íconos', icon: <GridIcon /> },
-    { id: 'preview', label: 'Vista de previsualización', icon: <ImageIcon /> },
+    { id: 'preview', label: 'Vista de cuadros', icon: <GridIcon /> },
   ]
   return (
     <div role="group" aria-label="Vista del explorador" className="flex h-8 shrink-0 items-center rounded-lg border border-ink/[0.1] p-0.5">
@@ -886,6 +973,70 @@ function FolderTile({
   )
 }
 
+function FolderRow({
+  folder,
+  rgb,
+  detail,
+  onOpen,
+  onMenu,
+}: {
+  folder: RamoFolder
+  rgb: string
+  detail: string
+  onOpen: () => void
+  onMenu: () => void
+}) {
+  return (
+    <div className="flex min-h-[54px] items-center gap-3 px-3 active:bg-ink/[0.03]">
+      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 py-2 text-left outline-none">
+        <FolderGlyph rgb={rgb} className="h-[22px] w-[22px] shrink-0" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[14.5px] font-medium text-ink">{folder.name}</span>
+          <span className="mt-0.5 block text-[12px] text-ink/45">{detail}</span>
+        </span>
+      </button>
+      <button
+        type="button"
+        onClick={onMenu}
+        aria-label={`Opciones de ${folder.name}`}
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink/35 active:bg-ink/[0.08]"
+      >
+        <DotsIcon className="h-4 w-4" />
+      </button>
+    </div>
+  )
+}
+
+function SelectionAction({
+  label,
+  danger = false,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string
+  danger?: boolean
+  disabled: boolean
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <motion.button
+      type="button"
+      whileTap={{ scale: 0.92 }}
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      className={`flex h-14 w-[62px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-[22px] text-[11px] font-medium transition-opacity disabled:opacity-30 active:bg-ink/[0.06] [&>svg]:h-[21px] [&>svg]:w-[21px] ${
+        danger ? 'text-rose-600 dark:text-rose-400' : 'text-ink/75'
+      }`}
+    >
+      {children}
+      {label}
+    </motion.button>
+  )
+}
+
 /* ---------- Pulsación larga para entrar en selección múltiple ---------- */
 
 function useLongPress(onLong: () => void, onTap: () => void, enabled: boolean) {
@@ -940,15 +1091,26 @@ function useLongPress(onLong: () => void, onTap: () => void, enabled: boolean) {
   }
 }
 
-function SelectMark({ selected, className = '' }: { selected: boolean; className?: string }) {
+function SelectMark({ selected, onThumb = false, className = '' }: { selected: boolean; onThumb?: boolean; className?: string }) {
   return (
     <span
       aria-hidden
-      className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
-        selected ? 'border-ink bg-ink text-surface' : 'border-ink/25 text-transparent'
+      className={`flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full transition-colors duration-150 ${
+        selected
+          ? 'bg-ink text-surface shadow-[0_2px_6px_rgb(0_0_0/0.25)]'
+          : onThumb
+            ? 'border-[1.5px] border-white bg-black/20 text-transparent shadow-[0_1px_4px_rgb(0_0_0/0.3)] backdrop-blur-[2px]'
+            : 'border-[1.5px] border-ink/25 text-transparent'
       } ${className}`}
     >
-      <CheckIcon className="h-3 w-3" />
+      <motion.span
+        initial={false}
+        animate={{ scale: selected ? 1 : 0.4, opacity: selected ? 1 : 0 }}
+        transition={{ type: 'spring', stiffness: 520, damping: 26 }}
+        className="flex"
+      >
+        <CheckIcon className="h-3.5 w-3.5" />
+      </motion.span>
     </span>
   )
 }
@@ -1018,30 +1180,6 @@ function FileItem({
     )
   }
 
-  if (view === 'icons') {
-    return (
-      <div
-        {...press}
-        role="button"
-        tabIndex={0}
-        aria-pressed={selecting ? selected : undefined}
-        className={`relative flex select-none flex-col rounded-2xl p-1.5 text-left [-webkit-touch-callout:none] ${
-          selected ? 'bg-ink/[0.06]' : 'active:bg-ink/[0.03]'
-        }`}
-      >
-        {selecting && <SelectMark selected={selected} className="absolute right-2 top-2 z-10 bg-[rgb(var(--surface))]" />}
-        <span className="flex aspect-square w-full items-center justify-center rounded-xl bg-ink/[0.035] text-ink/45 [&>svg]:h-9 [&>svg]:w-9">
-          {fileIcon(file)}
-        </span>
-        <span className="mt-1.5 line-clamp-2 px-0.5 text-[13px] font-medium leading-tight text-ink">{file.name}</span>
-        <span className="mt-0.5 px-0.5 text-[11px] text-ink/40">
-          {kind} · {size}
-        </span>
-        {dots && <span className="absolute right-1 top-1">{dots}</span>}
-      </div>
-    )
-  }
-
   return (
     <div
       {...press}
@@ -1050,13 +1188,18 @@ function FileItem({
       aria-pressed={selecting ? selected : undefined}
       className="relative flex select-none flex-col [-webkit-touch-callout:none]"
     >
-      <div
-        className={`relative flex h-[172px] w-full items-center justify-center overflow-hidden rounded-xl bg-white ${
-          selected ? 'ring-2 ring-ink/40' : 'ring-1 ring-ink/[0.07]'
-        }`}
-      >
-        <FileThumb file={file} />
-        {selecting && <SelectMark selected={selected} className="absolute right-2 top-2" />}
+      <div className="relative">
+        <motion.div
+          initial={false}
+          animate={{ scale: selected ? 0.96 : 1 }}
+          transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+          className={`relative flex h-[172px] w-full items-center justify-center overflow-hidden rounded-xl bg-white transition-shadow duration-150 ${
+            selected ? 'ring-2 ring-ink' : 'ring-1 ring-ink/[0.07]'
+          }`}
+        >
+          <FileThumb file={file} />
+        </motion.div>
+        {selecting && <SelectMark selected={selected} onThumb className="absolute left-2.5 top-2.5" />}
       </div>
       <span className="mt-1.5 line-clamp-2 px-0.5 text-[13px] font-medium leading-tight text-ink">{file.name}</span>
       <span className="mt-0.5 px-0.5 text-[11px] text-ink/40">
