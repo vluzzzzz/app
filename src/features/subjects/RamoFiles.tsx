@@ -216,6 +216,123 @@ export function FileThumb({ file }: { file: RamoFile }) {
   )
 }
 
+/** Ícono del panel de información (ventana con columna a la derecha). */
+function InfoPanelIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+      <path d="M14.5 4.5v15" />
+      <path d="M16.9 8.5h1.4M16.9 11.5h1.4" />
+    </svg>
+  )
+}
+
+/**
+ * Panel de información del explorador (estilo Finder): cuánto ocupa la carpeta
+ * abierta, cuántas carpetas y archivos tiene, y qué es lo que más ocupa.
+ */
+function InfoPanel({
+  title,
+  rgb,
+  folders,
+  files,
+  folderId,
+  onOpenFolder,
+  onOpenFile,
+}: {
+  title: string
+  rgb: string
+  folders: RamoFolder[]
+  files: RamoFile[] | null
+  folderId: string | null
+  onOpenFolder: (id: string) => void
+  onOpenFile: (f: RamoFile) => void
+}) {
+  // Carpetas dentro de cada carpeta (todas las subcarpetas).
+  const subtree = (fid: string) => {
+    const ids = new Set<string>([fid])
+    let grew = true
+    while (grew) {
+      grew = false
+      for (const f of folders)
+        if (f.parentId && ids.has(f.parentId) && !ids.has(f.id)) {
+          ids.add(f.id)
+          grew = true
+        }
+    }
+    return ids
+  }
+  const list = files ?? []
+  const inHere = folderId ? (() => {
+    const ids = subtree(folderId)
+    return list.filter((f) => f.folder_id && ids.has(f.folder_id))
+  })() : list
+  const total = inHere.reduce((n, f) => n + f.size, 0)
+  const folderCount = folderId ? subtree(folderId).size - 1 : folders.length
+
+  type Item = { key: string; name: string; size: number; folder?: RamoFolder; file?: RamoFile }
+  const items: Item[] = [
+    ...childFolders(folders, folderId).map((f) => {
+      const ids = subtree(f.id)
+      return { key: `d${f.id}`, name: f.name, folder: f, size: list.filter((x) => x.folder_id && ids.has(x.folder_id)).reduce((n, x) => n + x.size, 0) }
+    }),
+    ...list.filter((f) => (f.folder_id ?? null) === folderId).map((f) => ({ key: `f${f.id}`, name: f.name, size: f.size, file: f })),
+  ]
+    .filter((i) => i.size > 0)
+    .sort((a, b) => b.size - a.size)
+  const top = items.slice(0, 6)
+  const max = top[0]?.size || 1
+
+  return (
+    <div>
+      <p className="truncate text-[15px] font-semibold text-ink">{title}</p>
+      <p className="mt-1 text-[26px] font-bold leading-tight tracking-[-0.02em] text-ink tabular-nums">
+        {files ? fileSize(total) || '0 KB' : '—'}
+        <span className="ml-1.5 text-[14px] font-medium tracking-normal text-ink/45">en total</span>
+      </p>
+      <p className="mt-0.5 text-[13px] text-ink/50">
+        {folderCount} {folderCount === 1 ? 'carpeta' : 'carpetas'} · {inHere.length} {inHere.length === 1 ? 'archivo' : 'archivos'}
+      </p>
+
+      <p className="mb-2 mt-6 text-[11px] font-semibold uppercase tracking-wide text-ink/40">Lo que más ocupa</p>
+      {top.length === 0 ? (
+        <p className="text-[13px] text-ink/45">{files ? 'Todavía no hay archivos acá.' : 'Cargando…'}</p>
+      ) : (
+        <div className="space-y-2.5">
+          {top.map((i) => (
+            <button
+              key={i.key}
+              type="button"
+              onClick={() => (i.folder ? onOpenFolder(i.folder.id) : i.file && onOpenFile(i.file))}
+              className="block w-full rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ink/20"
+            >
+              <span className="flex items-center gap-2">
+                {i.folder ? (
+                  <FolderGlyph rgb={rgb} className="h-4 w-4 shrink-0" />
+                ) : (
+                  <span className="shrink-0 text-ink/45 [&>svg]:h-4 [&>svg]:w-4">{i.file && fileIcon(i.file)}</span>
+                )}
+                <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">{i.name}</span>
+                <span className="shrink-0 text-[12px] tabular-nums text-ink/50">{fileSize(i.size)}</span>
+              </span>
+              <span className="mt-1 block h-1 overflow-hidden rounded-full bg-ink/[0.07]">
+                <motion.span
+                  initial={{ width: 0 }}
+                  animate={{ width: `${Math.max(3, (i.size / max) * 100)}%` }}
+                  transition={{ type: 'spring', bounce: 0, duration: 0.6 }}
+                  className="block h-full rounded-full"
+                  style={{ background: `rgb(${rgb})` }}
+                />
+              </span>
+            </button>
+          ))}
+          {items.length > top.length && <p className="pt-0.5 text-[12px] text-ink/40">y {items.length - top.length} más</p>}
+        </div>
+      )}
+    </div>
+  )
+}
+
 /* ---------- Selector de vista y de orden ---------- */
 
 function ViewToggle({ value, onChange }: { value: FilesView; onChange: (v: FilesView) => void }) {
@@ -393,6 +510,10 @@ export function RamoFiles({
   const setView = useSettingsStore((s) => s.setFilesView)
   const sort = useSettingsStore((s) => s.filesSort)
   const setSort = useSettingsStore((s) => s.setFilesSort)
+  const showInfo = useSettingsStore((s) => s.filesInfo)
+  const setShowInfo = useSettingsStore((s) => s.setFilesInfo)
+  const scale = useSettingsStore((s) => s.filesScale)
+  const setScale = useSettingsStore((s) => s.setFilesScale)
 
   const { summary, error: loadError, reload: load } = useRamoFiles(subject.id)
   const [query, setQuery] = useState('')
@@ -607,7 +728,7 @@ export function RamoFiles({
     return (
       <motion.div key={key} variants={revealRow} className="group relative rounded-lg p-2 transition-colors hover:bg-ink/[0.035]">
         <button type="button" onClick={() => open(f, false)} className="flex w-full flex-col text-left">
-          <div className="flex h-[150px] w-full items-center justify-center overflow-hidden rounded-md bg-ink/[0.03] p-2">
+          <div className="flex h-[calc(150px*var(--fs,1))] w-full items-center justify-center overflow-hidden rounded-md bg-ink/[0.03] p-2">
             <FileThumb file={f} />
           </div>
           <span className="mt-2 line-clamp-1 text-[13px] font-medium text-ink">{f.name}</span>
@@ -627,7 +748,7 @@ export function RamoFiles({
     return (
       <motion.div key={key} variants={revealRow} className="group relative rounded-lg p-2 transition-colors hover:bg-ink/[0.035]">
         <button type="button" onClick={() => onOpenCollection?.(c)} className="flex w-full flex-col text-left">
-          <div className="flex h-[150px] w-full items-center justify-center overflow-hidden rounded-md border border-ink/[0.06] bg-ink/[0.02]">
+          <div className="flex h-[calc(150px*var(--fs,1))] w-full items-center justify-center overflow-hidden rounded-md border border-ink/[0.06] bg-ink/[0.02]">
             <span className="text-ink/35 [&>svg]:h-9 [&>svg]:w-9">
               <CollectionIcon />
             </span>
@@ -691,6 +812,18 @@ export function RamoFiles({
         <SortButton value={sort} onChange={setSort} />
         <button
           type="button"
+          onClick={() => setShowInfo(!showInfo)}
+          aria-label={showInfo ? 'Ocultar información' : 'Mostrar información'}
+          title={showInfo ? 'Ocultar información' : 'Mostrar información'}
+          aria-pressed={showInfo}
+          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+            showInfo ? 'border-ink/20 bg-ink/[0.07] text-ink' : 'border-ink/[0.1] text-ink/50 hover:bg-ink/[0.04] hover:text-ink'
+          }`}
+        >
+          <InfoPanelIcon className="h-[18px] w-[18px]" />
+        </button>
+        <button
+          type="button"
           onClick={() => setDialog({ kind: 'newFolder' })}
           className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-ink/[0.1] px-3 text-[13.5px] font-medium text-ink/75 transition-colors hover:bg-ink/[0.04] hover:text-ink"
         >
@@ -706,13 +839,17 @@ export function RamoFiles({
         {toolbarEnd}
       </div>
 
-      <div className="mt-5 min-h-0 flex-1 overflow-y-auto pb-6 [scrollbar-width:thin]">
+      <div className="mt-5 flex min-h-0 flex-1">
+      <div
+        className="min-h-0 min-w-0 flex-1 overflow-y-auto pb-6 [scrollbar-width:thin]"
+        style={{ ['--fs' as string]: view === 'list' ? 1 : scale }}
+      >
         <GrowIn key={folderId ?? 'root'}>
           {/* Carpetas en cuadrícula (en la vista de lista van como filas, arriba de los archivos) */}
           {shownFolders.length > 0 && view !== 'list' && (
             <>
               <h3 className="mb-3 text-[13px] font-semibold text-ink/45">Carpetas</h3>
-              <motion.div initial="initial" animate="animate" variants={stagger} className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
+              <motion.div initial="initial" animate="animate" variants={stagger} className="grid grid-cols-[repeat(auto-fill,minmax(calc(150px*var(--fs,1)),1fr))] gap-2">
                 {shownFolders.map((f) => (
                   <motion.div key={f.id} variants={revealRow} className="group relative">
                     <motion.button
@@ -722,7 +859,7 @@ export function RamoFiles({
                       onClick={() => navigate({ name: 'ramo', id: subject.id, tab: 'archivos', folder: f.id })}
                       className="flex w-full flex-col items-center rounded-xl p-3 text-center outline-none transition-colors hover:bg-ink/[0.04] focus-visible:bg-ink/[0.05]"
                     >
-                      <span className="w-[76px] transition-transform duration-300 ease-out group-hover:-translate-y-0.5">
+                      <span className="w-[calc(76px*var(--fs,1))] transition-transform duration-300 ease-out group-hover:-translate-y-0.5">
                         <FolderArt rgb={folderRgb(subject.color)} sheets={folderSheets(contentsOf(f.id))} />
                       </span>
                       <span className="mt-1.5 line-clamp-1 w-full text-[13.5px] font-medium text-ink">{f.name}</span>
@@ -880,12 +1017,12 @@ export function RamoFiles({
               initial="initial"
               animate="animate"
               variants={stagger}
-              className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-1"
+              className="grid grid-cols-[repeat(auto-fill,minmax(calc(168px*var(--fs,1)),1fr))] gap-1"
             >
               {sortedCollections.map((c) => collectionCard(c))}
               {uploading.map((u) => (
                 <div key={u.key} className="rounded-lg p-2">
-                  <div className="flex h-[150px] w-full items-center justify-center rounded-md bg-ink/[0.03]">
+                  <div className="flex h-[calc(150px*var(--fs,1))] w-full items-center justify-center rounded-md bg-ink/[0.03]">
                     <span className="h-5 w-5 animate-spin rounded-full border-2 border-ink/20 border-t-ink/60" />
                   </div>
                   <p className="mt-2 line-clamp-1 text-[13px] text-ink/50">{u.name}</p>
@@ -895,12 +1032,61 @@ export function RamoFiles({
             </motion.div>
           )}
 
-          {summary && (
-            <p className="mt-3 text-[12px] text-ink/40">
-              {fileSize(summary.used) || '0 KB'} de {fileSize(summary.quota)} usados en tus ramos.
-            </p>
-          )}
         </GrowIn>
+      </div>
+
+      {/* Panel de información (opcional): cuánto ocupa y qué ocupa más */}
+      <AnimatePresence initial={false}>
+        {showInfo && (
+          <motion.aside
+            key="info"
+            initial={{ width: 0, opacity: 0 }}
+            animate={{ width: 280, opacity: 1 }}
+            exit={{ width: 0, opacity: 0 }}
+            transition={SPRING.soft}
+            className="hidden shrink-0 overflow-hidden lg:block"
+          >
+            <div className="ml-5 h-full w-[260px] overflow-y-auto border-l border-ink/[0.07] pb-6 pl-5 [scrollbar-width:thin]">
+              <InfoPanel
+                title={folderId ? (folders.find((f) => f.id === folderId)?.name ?? subject.name) : subject.name}
+                rgb={folderRgb(subject.color)}
+                folders={folders}
+                files={allFiles}
+                folderId={folderId}
+                onOpenFolder={(id) => navigate({ name: 'ramo', id: subject.id, tab: 'archivos', folder: id })}
+                onOpenFile={(f) => void open(f, false)}
+              />
+            </div>
+          </motion.aside>
+        )}
+      </AnimatePresence>
+      </div>
+
+      {/* Barra de abajo: cuántos elementos, espacio usado y tamaño de los cuadros */}
+      <div className="flex h-9 shrink-0 items-center justify-between gap-4 border-t border-ink/[0.06] pr-16 pt-1 text-[12px] text-ink/45">
+        <span className="truncate tabular-nums">
+          {(() => {
+            const n = shownFolders.length + (shownFiles?.length ?? 0) + shownCollections.length
+            return `${n} ${n === 1 ? 'elemento' : 'elementos'}`
+          })()}
+          {summary ? ` · ${fileSize(summary.used) || '0 KB'} de ${fileSize(summary.quota)} usados` : ''}
+        </span>
+        {view !== 'list' && (
+          <label className="flex shrink-0 items-center gap-2" title="Tamaño de los cuadros">
+            <GridIcon className="h-3 w-3 text-ink/40" />
+            <input
+              type="range"
+              min={0.75}
+              max={1.6}
+              step={0.05}
+              value={scale}
+              onChange={(e) => setScale(Number(e.target.value))}
+              aria-label="Tamaño de los cuadros"
+              className="h-1 w-28 cursor-pointer accent-[rgb(var(--ink))]"
+            />
+            <GridIcon className="h-[15px] w-[15px] text-ink/40" />
+          </label>
+        )}
       </div>
 
       <AnimatePresence>

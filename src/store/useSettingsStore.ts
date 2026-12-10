@@ -16,6 +16,10 @@ type State = {
   /** Orden inicial de los archivos. */
   filesSort: FilesSort
   mobileFilesView: MobileFilesView
+  /** PC: panel de información a la derecha del explorador. */
+  filesInfo: boolean
+  /** PC: tamaño de carpetas y miniaturas en la vista de cuadros (1 = normal). */
+  filesScale: number
   /** Con cuántos días de anticipación avisar las evaluaciones. */
   notifyDays: 1 | 3 | 7
   /** Incluir tareas atrasadas y para hoy en la campana. */
@@ -25,6 +29,8 @@ type State = {
   setFilesView: (v: FilesView) => void
   setFilesSort: (v: FilesSort) => void
   setMobileFilesView: (v: MobileFilesView) => void
+  setFilesInfo: (v: boolean) => void
+  setFilesScale: (v: number) => void
   setNotifyDays: (v: 1 | 3 | 7) => void
   setNotifyTasks: (v: boolean) => void
   setNotifyEvents: (v: boolean) => void
@@ -36,12 +42,16 @@ export const useSettingsStore = create<State>()(
       filesView: 'list',
       filesSort: 'date',
       mobileFilesView: 'preview',
+      filesInfo: false,
+      filesScale: 1,
       notifyDays: 3,
       notifyTasks: true,
       notifyEvents: true,
       setFilesView: (filesView) => set({ filesView }),
       setFilesSort: (filesSort) => set({ filesSort }),
       setMobileFilesView: (mobileFilesView) => set({ mobileFilesView }),
+      setFilesInfo: (filesInfo) => set({ filesInfo }),
+      setFilesScale: (filesScale) => set({ filesScale: Math.min(1.6, Math.max(0.75, filesScale)) }),
       setNotifyDays: (notifyDays) => set({ notifyDays }),
       setNotifyTasks: (notifyTasks) => set({ notifyTasks }),
       setNotifyEvents: (notifyEvents) => set({ notifyEvents }),
