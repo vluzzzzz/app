@@ -89,14 +89,14 @@ export function AppMenuSheet({
                   className="text-white"
                 >
                   <p className="px-3 pb-1 pt-2 text-lg font-bold">Comunidad</p>
-                  <MenuRow icon={<UsersIcon className="h-5 w-5" />} label="Muro" onClick={go('muro')} />
+                  <MenuRow icon={<UsersIcon className="h-5 w-5" />} label="Campus" onClick={go('muro')} />
                   <MenuRow
                     icon={<MessageIcon className="h-5 w-5" />}
                     label="Mensajes"
                     badge={unread > 0 ? (unread > 9 ? '9+' : String(unread)) : undefined}
                     onClick={go('mensajes')}
                   />
-                  <MenuRow icon={<FileTextIcon className="h-5 w-5" />} label="Pautas" onClick={go('pautas')} />
+                  <MenuRow icon={<FileTextIcon className="h-5 w-5" />} label="Material" onClick={go('pautas')} />
                   <MenuRow icon={<CoinIcon className="h-5 w-5" />} label="Brods" onClick={go('brods')} />
                   <div className="my-1.5 mx-3 h-px bg-white/10" />
                   <p className="px-3 pb-1 pt-1 text-lg font-bold">Opciones</p>

@@ -26,6 +26,7 @@ import { Pautas } from './pages/Pautas'
 import { Brods } from './pages/Brods'
 import { RamoPage, NuevoRamoPage } from './pages/RamoPage'
 import { RamosMobile } from './pages/RamosMobile'
+import { Campus, type CampusTab } from './pages/Campus'
 import { RamoMobile } from './features/subjects/RamoMobile'
 import { useMobileChrome } from './features/subjects/mobile/chrome'
 import { SocialToast } from './features/social/ui'
@@ -51,6 +52,8 @@ export type Route =
   | { name: 'chat'; id?: string }
   | { name: 'profile' }
   | { name: 'subject'; id: string }
+  // Campus: comunidad (Inicio · Material · Estudiantes). Muro y Pautas llevan a sus pestañas.
+  | { name: 'campus'; tab?: CampusTab }
   | { name: 'muro' }
   | { name: 'mensajes'; uid?: string }
   | { name: 'pautas' }
@@ -110,6 +113,9 @@ export default function App() {
     return r
   }
   const nav = (r: Route) => {
+    // Muro y Pautas viven ahora dentro de Campus.
+    if (r.name === 'muro') r = { name: 'campus', tab: 'inicio' }
+    else if (r.name === 'pautas') r = { name: 'campus', tab: 'material' }
     // En PC, Inicio siempre es un chat nuevo: la conversación que estaba abierta
     // se guarda en "Chats recientes" y la pantalla vuelve a quedar limpia.
     if (isDesktop && r.name === 'inicio') useAppStore.getState().newChat(null)
@@ -296,6 +302,7 @@ export default function App() {
                 <Settings navigate={nav} section={route.section} />
               )}
               {route.name === 'profile' && <ProfilePage navigate={nav} />}
+              {route.name === 'campus' && <Campus navigate={nav} tab={route.tab ?? 'inicio'} />}
               {route.name === 'muro' && <Muro navigate={nav} />}
               {route.name === 'mensajes' && <Mensajes navigate={nav} startWith={route.uid} />}
               {route.name === 'pautas' && <Pautas navigate={nav} />}

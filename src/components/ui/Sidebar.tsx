@@ -35,7 +35,7 @@ const COMMUNITY: { id: 'muro' | 'mensajes' | 'pautas' | 'brods'; label: string }
   { id: 'pautas', label: 'Pautas' },
   { id: 'brods', label: 'Brods' },
 ]
-const COMMUNITY_IDS = COMMUNITY.map((c) => c.id) as string[]
+const COMMUNITY_IDS = ['campus', ...COMMUNITY.map((c) => c.id)] as string[]
 
 /** Lee un Set guardado en localStorage (preferencia de este equipo). */
 function useStoredSet(key: string, initial: string[] = []) {
@@ -364,7 +364,6 @@ export function Sidebar({
   }, [ramoId, folderId])
 
   const inCommunity = COMMUNITY_IDS.includes(route.name)
-  const communityOpen = openSet.has('comunidad') || inCommunity
   const name = profile?.nombre || userName || 'Estudiante'
   const handle = profile?.handle ? `@${profile.handle}` : 'Estudiante'
   const onHome = route.name === 'inicio'
@@ -467,37 +466,11 @@ export function Sidebar({
           <Row
             collapsed={collapsed}
             icon={<NavGlyph name="comunidad" />}
-            label="Comunidad"
-            active={collapsed && inCommunity}
-            lead={<Disclosure open={communityOpen} onClick={() => toggleOpen('comunidad')} label="Comunidad" />}
-            trail={unread > 0 && !communityOpen ? <span className="mr-2 h-2 w-2 rounded-full bg-sky-500" /> : null}
-            onClick={() => {
-              if (collapsed || !communityOpen) navigate({ name: 'muro' })
-              else toggleOpen('comunidad')
-            }}
+            label="Campus"
+            active={inCommunity}
+            trail={unread > 0 ? <span className="mr-2 min-w-[18px] rounded-full bg-sky-500 px-1.5 text-center text-[11px] font-semibold leading-[18px] text-white">{unread > 9 ? '9+' : unread}</span> : null}
+            onClick={() => navigate({ name: 'campus' })}
           />
-          {!collapsed && (
-            <Reveal open={communityOpen}>
-              {COMMUNITY.map((c, i) => (
-                <Branch key={c.id} depth={1} last={i === COMMUNITY.length - 1} lead={false}>
-                  <Row
-                    depth={1}
-                    icon={<span className="h-1.5 w-1.5 rounded-full bg-current" />}
-                    label={c.label}
-                    active={route.name === c.id}
-                    trail={
-                      c.id === 'mensajes' && unread > 0 ? (
-                        <span className="mr-2 min-w-[18px] rounded-full bg-sky-500 px-1.5 text-center text-[11px] font-semibold leading-[18px] text-white">
-                          {unread > 9 ? '9+' : unread}
-                        </span>
-                      ) : null
-                    }
-                    onClick={() => navigate({ name: c.id })}
-                  />
-                </Branch>
-              ))}
-            </Reveal>
-          )}
         </div>
 
         {/* Ramos */}

@@ -154,11 +154,15 @@ function crumbsOf(route: Route, ctx: { subjects: ReturnType<typeof useAppStore.g
       return [home, { label: 'Calendario' }]
     case 'horario':
       return [home, { label: 'Horario' }]
+    case 'campus':
+      return [home, { label: 'Campus' }]
     case 'muro':
-    case 'mensajes':
     case 'pautas':
+      return [home, { label: 'Campus' }]
+    case 'mensajes':
+      return [home, { label: 'Campus', go: { name: 'campus' } }, { label: 'Mensajes' }]
     case 'brods':
-      return [home, { label: 'Comunidad', go: { name: 'muro' } }, { label: route.name[0].toUpperCase() + route.name.slice(1) }]
+      return [home, { label: 'Campus', go: { name: 'campus' } }, { label: 'Billetera' }]
     case 'settings':
       return route.section && settingsSection(route.section)
         ? [home, { label: 'Ajustes', go: { name: 'settings' } }, { label: settingsSection(route.section)!.label }]

@@ -47,7 +47,7 @@ export function Pautas({ navigate }: { navigate: (r: Route) => void }) {
   )
 }
 
-function Library({
+export function Library({
   uploadOpen,
   setUploadOpen,
   navigate,

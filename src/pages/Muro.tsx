@@ -36,7 +36,7 @@ export function Muro({ navigate }: { navigate: (r: Route) => void }) {
   )
 }
 
-function Feed({ navigate }: { navigate: (r: Route) => void }) {
+export function Feed({ navigate }: { navigate: (r: Route) => void }) {
   const profile = useSocial((s) => s.profile)!
   const [scope, setScope] = useState<Scope>('carrera')
   const [ramo, setRamo] = useState('')
