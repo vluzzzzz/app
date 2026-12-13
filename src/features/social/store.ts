@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
-import { call, errorText, SocialError, type MyProfile, type Wallet } from '../../lib/social'
+import { call, errorText, SocialError, type Economy, type MyProfile, type Wallet } from '../../lib/social'
 
 type Status = 'idle' | 'loading' | 'ready' | 'error'
 
@@ -10,10 +10,14 @@ type SocialState = {
   profile: MyProfile | null
   wallet: Wallet | null
   unread: number
+  /** Avisos de Campus sin leer. */
+  notices: number
+  economy: Economy | null
   toast: { id: number; text: string } | null
   refresh: () => Promise<void>
   setProfile: (p: MyProfile) => void
   setWallet: (w: Wallet) => void
+  setNotices: (n: number) => void
   notify: (text: string) => void
 }
 
@@ -28,18 +32,29 @@ export const useSocial = create<SocialState>((set, get) => ({
   profile: null,
   wallet: null,
   unread: 0,
+  notices: 0,
+  economy: null,
   toast: null,
   async refresh() {
     if (get().status === 'idle') set({ status: 'loading' })
     try {
-      const r = await call<{ profile: MyProfile | null; wallet: Wallet; unread: number }>('me')
-      set({ status: 'ready', errorCode: null, profile: r.profile, wallet: r.wallet, unread: r.unread })
+      const r = await call<{ profile: MyProfile | null; wallet: Wallet; unread: number; economy?: Economy | null; notifications?: number }>('me')
+      set({
+        status: 'ready',
+        errorCode: null,
+        profile: r.profile,
+        wallet: r.wallet,
+        unread: r.unread,
+        notices: r.notifications ?? 0,
+        economy: r.economy ?? get().economy,
+      })
     } catch (e) {
       set({ status: get().profile ? 'ready' : 'error', errorCode: e instanceof SocialError ? e.code : 'ERROR_SERVIDOR' })
     }
   },
   setProfile: (profile) => set({ profile }),
   setWallet: (wallet) => set({ wallet }),
+  setNotices: (notices) => set({ notices }),
   notify(text) {
     const id = Date.now()
     set({ toast: { id, text } })
@@ -51,6 +66,25 @@ export const useSocial = create<SocialState>((set, get) => ({
 
 /** ¿Tiene lo mínimo para entrar al muro y a las pautas? */
 export const hasCommunityProfile = (p: MyProfile | null) => !!(p?.handle && p.universidad && p.carrera)
+
+/** Valores por defecto mientras no llega la configuración del servidor. */
+export const DEFAULT_ECONOMY: Economy = {
+  welcome: 50,
+  reward_doc: 10,
+  reward_eval: 15,
+  price_doc: 10,
+  price_eval: 15,
+  commission_pct: 20,
+  hold_hours: 72,
+  eval_tipos: ['prueba', 'examen', 'control'],
+}
+
+/** Precio de un documento: el que fijó el servidor, o el de su tipo. */
+export function priceOf(doc: { price?: number | null; tipo: string }, eco: Economy | null): number {
+  if (doc.price != null) return doc.price
+  const e = eco ?? DEFAULT_ECONOMY
+  return e.eval_tipos.includes(doc.tipo) ? e.price_eval : e.price_doc
+}
 
 /** Saldo que se puede gastar (regalados + ganados). */
 export const spendable = (w: Wallet | null) => (w ? w.promo + w.earned : 0)

@@ -38,8 +38,17 @@ const db = {
     ingreso: seeded ? '2023-03' : null,
     semestre_preguntado: null,
   } as MyProfile,
-  wallet: { uid: ME, promo: 200, earned: 0, held: 0 },
-  ledger: [{ id: 1, delta: 200, bucket: 'promo', reason: 'bienvenida', ref: null, created_at: ago(3000) }] as LedgerItem[],
+  wallet: { uid: ME, promo: 40, earned: 18, held: 0, pending: 3 },
+  ledger: [
+    { id: 5, delta: 3, bucket: 'pending', reason: 'comision', ref: '2', created_at: ago(30), doc: { titulo: 'Certamen 1 con pauta', ramo: 'Cálculo II' }, pending_until: new Date(Date.now() + 2 * 86_400_000).toISOString() },
+    { id: 4, delta: -10, bucket: 'promo', reason: 'adquisicion', ref: '4', created_at: ago(400), doc: { titulo: 'Taller 2 cinemática', ramo: 'Física' } },
+    { id: 3, delta: 15, bucket: 'pending', reason: 'publicacion', ref: '2', created_at: ago(5000), doc: { titulo: 'Certamen 1 con pauta', ramo: 'Cálculo II' }, pending_until: null },
+    { id: 2, delta: 3, bucket: 'pending', reason: 'comision', ref: '2', created_at: ago(4600), doc: { titulo: 'Certamen 1 con pauta', ramo: 'Cálculo II' }, pending_until: null },
+    { id: 1, delta: 50, bucket: 'promo', reason: 'bienvenida', ref: null, created_at: ago(6000) },
+  ] as LedgerItem[],
+  notices: [
+    { id: 1, kind: 'adquisicion', ref: '2', title: '3 bros adquirieron tu documento', body: 'Certamen 1 con pauta', delta: 9, count: 3, read: false, updated_at: ago(30) },
+  ],
   posts: [
     { id: 3, author: 'u1', ramo: 'Cálculo II', body: 'Mañana hago repaso del control 3 en la sala C-201 a las 18:00. Traigan dudas de integrales impropias.', likes: 12, replies: 2, created_at: ago(40) },
     { id: 2, author: 'u2', ramo: 'Algoritmos', body: '¿Alguien tiene la pauta del certamen 1 del semestre pasado? Pago en brods.', likes: 4, replies: 1, created_at: ago(180) },
@@ -88,10 +97,13 @@ const ramoFiles: MockFile[] = seeded
   : []
 const pendingSizes = new Map<string, { size: number; mime: string }>()
 
+const ECONOMY = { welcome: 50, reward_doc: 10, reward_eval: 15, price_doc: 10, price_eval: 15, commission_pct: 20, hold_hours: 72, eval_tipos: ['prueba', 'examen', 'control'] }
+const priceFor = (tipo: string) => (ECONOMY.eval_tipos.includes(tipo) ? ECONOMY.price_eval : ECONOMY.price_doc)
+
 const person = (uid: string): PublicProfile => (uid === ME ? db.me : people.find((p) => p.uid === uid) ?? people[0])
 const wait = () => new Promise((r) => setTimeout(r, 180))
 const move = (delta: number, bucket: LedgerItem['bucket'], reason: string) => {
-  db.wallet[bucket] += delta
+  db.wallet[bucket] = (db.wallet[bucket] ?? 0) + delta
   db.ledger.unshift({ id: ++seq, delta, bucket, reason, ref: null, created_at: new Date().toISOString() })
 }
 const spend = (n: number, reason: string) => {
@@ -120,7 +132,18 @@ export async function mockCall(action: string, d: Record<string, unknown>): Prom
   await wait()
   switch (action) {
     case 'me':
-      return { profile: db.me, wallet: db.wallet, unread: db.threads.filter((t) => threadOut(t).unread).length }
+      return {
+        profile: db.me,
+        wallet: db.wallet,
+        unread: db.threads.filter((t) => threadOut(t).unread).length,
+        economy: ECONOMY,
+        notifications: db.notices.filter((n) => !n.read).length,
+      }
+    case 'notifications':
+      return { notifications: db.notices }
+    case 'notificationsRead':
+      for (const n of db.notices) n.read = true
+      return { ok: true }
     case 'checkHandle':
       return { ok: !people.some((p) => p.handle === String(d.handle).toLowerCase()) }
     case 'saveProfile': {
@@ -239,25 +262,25 @@ export async function mockCall(action: string, d: Record<string, unknown>): Prom
       return {
         pautas: db.pautas
           .filter((p) => (!d.ramo || p.ramo.toLowerCase().includes(String(d.ramo).toLowerCase())) && (!d.tipo || p.tipo === d.tipo))
-          .map((p) => ({ ...p, owner: person(p.owner), unlocked: p.owner === ME || db.unlocked.has(p.id) })),
+          .map((p) => ({ ...p, price: priceFor(p.tipo), owner: person(p.owner), unlocked: p.owner === ME || db.unlocked.has(p.id) })),
       }
     case 'pautaUploadUrl':
       return { url: 'mock://upload', path: `pautas/${ME}/${++seq}` }
     case 'pautaCreate': {
       const dup = db.pautas.some((p) => p.titulo === d.titulo)
       db.pautas.unshift({ id: ++seq, owner: ME, ramo: String(d.ramo), titulo: String(d.titulo), tipo: String(d.tipo), anio: Number(d.anio) || null, file_size: Number(d.size), mime: String(d.mime), unlocks: 0, created_at: new Date().toISOString() })
-      const reward = dup ? 5 : 20
-      move(reward, 'earned', 'pauta')
-      return { id: seq, reward, duplicate: dup }
+      const reward = dup ? 0 : ECONOMY.eval_tipos.includes(String(d.tipo)) ? ECONOMY.reward_eval : ECONOMY.reward_doc
+      if (reward) move(reward, 'pending', 'publicacion')
+      return { id: seq, reward, duplicate: dup, held: reward > 0, holdHours: ECONOMY.hold_hours }
     }
     case 'pautaOpen': {
       const p = db.pautas.find((x) => x.id === d.id)!
       let charged = 0
       if (p.owner !== ME && !db.unlocked.has(p.id)) {
-        spend(5, 'abrir_pauta')
+        charged = priceFor(p.tipo)
+        spend(charged, 'adquisicion')
         db.unlocked.add(p.id)
         p.unlocks++
-        charged = 5
       }
       return { charged, url: 'about:blank' }
     }

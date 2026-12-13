@@ -5,6 +5,7 @@ import type { Task } from '../../lib/types'
 import { useAppStore } from '../../store/useAppStore'
 import { useSettingsStore } from '../../store/useSettingsStore'
 import { useSocial } from '../../features/social/store'
+import { call, type CampusNotice } from '../../lib/social'
 import { settingsSection } from '../../features/settings/catalog'
 import { accentRgb } from '../../lib/accents'
 import { SPRING } from '../../lib/motion'
@@ -12,6 +13,7 @@ import { DAY_NAMES, eventsOn, toDateKey, weekday } from '../../lib/schedule'
 import { TaskEditor } from '../../features/tasks/TaskEditor'
 import {
   BellIcon,
+  CoinIcon,
   BookIcon,
   CalendarIcon,
   CheckCircleIcon,
@@ -274,6 +276,28 @@ export function TopBar({ route, navigate }: { route: Route; navigate: (r: Route)
     : 0
 
   // ---------- Avisos ----------
+  // Avisos de Campus (adquisiciones de tus documentos): se piden al abrir la campana.
+  const notices = useSocial((s) => s.notices)
+  const setNotices = useSocial((s) => s.setNotices)
+  const [campus, setCampus] = useState<CampusNotice[]>([])
+  useEffect(() => {
+    if (panel !== 'bell') return
+    let alive = true
+    void call<{ notifications: CampusNotice[] }>('notifications')
+      .then((r) => {
+        if (!alive) return
+        setCampus(r.notifications.slice(0, 6))
+        if (r.notifications.some((n) => !n.read)) {
+          setNotices(0)
+          void call('notificationsRead').catch(() => {})
+        }
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [panel, setNotices])
+
   const now = new Date()
   const todayKey = toDateKey(now)
   const pending = tasks.filter((t) => !t.done)
@@ -293,7 +317,8 @@ export function TopBar({ route, navigate }: { route: Route; navigate: (r: Route)
       })
     }
   }
-  const alertCount = (unread > 0 ? 1 : 0) + (overdue.length ? 1 : 0) + (dueToday.length ? 1 : 0) + soon.length
+  const alertCount =
+    (unread > 0 ? 1 : 0) + (overdue.length ? 1 : 0) + (dueToday.length ? 1 : 0) + soon.length + (panel === 'bell' ? campus.length : notices)
 
   const chatTitle = currentChatTitle || (chat.length ? (chat.find((m) => m.role === 'user')?.text.slice(0, 48) ?? null) : null)
   const crumbs = crumbsOf(route, { subjects, chatTitle })
@@ -448,6 +473,15 @@ export function TopBar({ route, navigate }: { route: Route; navigate: (r: Route)
                 <p className="px-5 py-6 text-center text-[14px] text-ink/45">No tienes avisos. Vas al día.</p>
               ) : (
                 <ul className="px-2">
+                  {campus.map((n) => (
+                    <ResultRow
+                      key={`n${n.id}`}
+                      icon={<CoinIcon />}
+                      title={n.title}
+                      sub={[n.body, n.delta > 0 ? `+${n.delta} brods` : null].filter(Boolean).join(' · ')}
+                      onClick={() => go({ name: 'brods' })}
+                    />
+                  ))}
                   {unread > 0 && (
                     <ResultRow
                       icon={<MessageIcon />}

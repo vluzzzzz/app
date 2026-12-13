@@ -6,7 +6,7 @@ import { SPRING } from '../lib/motion'
 import { useAppStore } from '../store/useAppStore'
 import { Chip, IconTile, Panel, PanelHeader } from '../components/ui/Panel'
 import { CoinIcon, FileTextIcon, LockIcon, SearchIcon, UploadIcon } from '../components/ui/Icons'
-import { attempt, spendable, useSocial } from '../features/social/store'
+import { DEFAULT_ECONOMY, attempt, priceOf, spendable, useSocial } from '../features/social/store'
 import { CommunityGate, EmptyNote, GhostButton, INPUT, Modal, PageShell, PrimaryButton, fileSize } from '../features/social/ui'
 
 const TIPOS: { value: PautaTipo; label: string }[] = [
@@ -18,11 +18,11 @@ const TIPOS: { value: PautaTipo; label: string }[] = [
   { value: 'otro', label: 'Otro' },
 ]
 const tipoLabel = (t: PautaTipo) => TIPOS.find((x) => x.value === t)?.label ?? 'Otro'
-const OPEN_COST = 5
 
 /**
- * Pautas de tu universidad: buscar por ramo y tipo, abrir una ajena por 5 brods
- * (queda tuya para siempre) y subir las propias (+20 brods, +5 si ya existía).
+ * Material de tu universidad: buscar por ramo y tipo, adquirir uno ajeno por su
+ * precio (queda tuyo para siempre) y subir los propios (premio retenido unos días).
+ * Los valores vienen del servidor (`economy`).
  */
 export function Pautas({ navigate }: { navigate: (r: Route) => void }) {
   const [uploadOpen, setUploadOpen] = useState(false)
@@ -58,6 +58,8 @@ export function Library({
 }) {
   const wallet = useSocial((s) => s.wallet)
   const refreshMe = useSocial((s) => s.refresh)
+  const economy = useSocial((s) => s.economy)
+  const eco = economy ?? DEFAULT_ECONOMY
   const notify = useSocial((s) => s.notify)
   const [ramo, setRamo] = useState('')
   const [tipo, setTipo] = useState<PautaTipo | ''>('')
@@ -152,7 +154,7 @@ export function Library({
                     </PrimaryButton>
                   ) : (
                     <GhostButton onClick={() => setConfirming(p)}>
-                      <LockIcon className="h-4 w-4" /> {OPEN_COST} brods
+                      <LockIcon className="h-4 w-4" /> {priceOf(p, economy)} brods
                     </GhostButton>
                   )}
                 </div>
@@ -179,9 +181,11 @@ export function Library({
           <PanelHeader icon={<CoinIcon />} title="Cómo funciona" />
           <ul className="mt-4 space-y-3 text-[14px]">
             {[
-              ['Subir una pauta nueva', '+20'],
-              ['Subir una que ya existía', '+5'],
-              ['Abrir una pauta ajena', `−${OPEN_COST}`],
+              ['Publicar un documento', `+${eco.reward_doc}`],
+              ['Publicar una prueba o examen', `+${eco.reward_eval}`],
+              ['Adquirir un documento', `−${eco.price_doc}`],
+              ['Adquirir una prueba o examen', `−${eco.price_eval}`],
+              ['Cada vez que alguien adquiere lo tuyo', `${eco.commission_pct}%`],
             ].map(([k, v]) => (
               <li key={k} className="flex items-center justify-between gap-3">
                 <span className="text-ink/60">{k}</span>
@@ -190,7 +194,7 @@ export function Library({
             ))}
           </ul>
           <p className="mt-4 text-[13px] leading-snug text-ink/45">
-            Lo que abres queda tuyo para siempre. Si no encuentras algo, búscalo en Mensajes y pídeselo a alguien de un semestre más avanzado.
+            Lo que adquieres queda tuyo para siempre. Los premios quedan retenidos {Math.round(eco.hold_hours / 24)} días antes de poder usarse, y un documento repetido no da premio.
           </p>
         </Panel>
       </aside>
@@ -199,20 +203,20 @@ export function Library({
         {confirming && (
           <>
             <p className="text-[15px] text-ink/70">
-              <span className="font-semibold text-ink">{confirming.titulo}</span> de {confirming.ramo} cuesta {OPEN_COST} brods. Después la puedes abrir cuando quieras, sin pagar de nuevo.
+              <span className="font-semibold text-ink">{confirming.titulo}</span> de {confirming.ramo} cuesta {priceOf(confirming, economy)} brods. Después la puedes abrir cuando quieras, sin pagar de nuevo.
             </p>
             <p className="mt-3 text-[14px] text-ink/45">Te quedan {spendable(wallet)} brods.</p>
             <div className="mt-6 flex justify-end gap-2">
               <GhostButton onClick={() => setConfirming(null)}>Cancelar</GhostButton>
               <PrimaryButton
-                disabled={spendable(wallet) < OPEN_COST}
+                disabled={spendable(wallet) < priceOf(confirming, economy)}
                 onClick={() => {
                   const p = confirming
                   setConfirming(null)
                   void open(p)
                 }}
               >
-                Desbloquear por {OPEN_COST}
+                Adquirir por {priceOf(confirming, economy)}
               </PrimaryButton>
             </div>
           </>
@@ -259,7 +263,7 @@ function UploadPauta({ open, onClose, onDone }: { open: boolean; onClose: () => 
       const hash = await sha256(file)
       const up = await call<{ url: string; path: string }>('pautaUploadUrl', { size: file.size, mime: file.type })
       await uploadTo(up.url, file)
-      return call<{ reward: number; duplicate: boolean }>('pautaCreate', {
+      return call<{ reward: number; duplicate: boolean; held?: boolean; holdHours?: number | null }>('pautaCreate', {
         path: up.path,
         size: file.size,
         mime: file.type,
@@ -273,13 +277,13 @@ function UploadPauta({ open, onClose, onDone }: { open: boolean; onClose: () => 
     setBusy(false)
     if (!r) return
     notify(
-      r.reward === 20
-        ? 'Subida. Ganaste 20 brods.'
-        : r.reward === 5
-          ? 'Esa pauta ya estaba. Igual ganaste 5 brods por compartirla.'
-          : r.duplicate
-            ? 'Ya habías subido esa pauta.'
-            : 'Subida. Llegaste al máximo de premios por hoy.',
+      r.reward > 0
+        ? r.held
+          ? `Publicado. Ganaste ${r.reward} brods, disponibles en ${Math.max(1, Math.round((r.holdHours ?? 72) / 24))} días.`
+          : `Publicado. Ganaste ${r.reward} brods.`
+        : r.duplicate
+          ? 'Ese documento ya estaba publicado, así que no da premio.'
+          : 'Publicado. Llegaste al máximo de premios por hoy.',
     )
     onDone()
   }

@@ -18,8 +18,33 @@ export type PublicProfile = {
   bio: string | null
 }
 export type MyProfile = PublicProfile & { ingreso: string | null; semestre_preguntado: number | null }
-export type Wallet = { uid: string; promo: number; earned: number; held: number }
-export type LedgerItem = { id: number; delta: number; bucket: 'promo' | 'earned' | 'held'; reason: string; ref: string | null; created_at: string }
+/** promo = regalados · earned = ganados · held = en un trade · pending = premios retenidos. */
+export type Wallet = { uid: string; promo: number; earned: number; held: number; pending?: number }
+export type LedgerItem = {
+  id: number
+  delta: number
+  bucket: 'promo' | 'earned' | 'held' | 'pending'
+  reason: string
+  ref: string | null
+  created_at: string
+  /** Documento del movimiento (publicación, adquisición, comisión). */
+  doc?: { titulo: string; ramo: string } | null
+  /** Premio todavía retenido: cuándo pasa a ganados. */
+  pending_until?: string | null
+}
+/** Valores de la economía (ajustables en el servidor). */
+export type Economy = {
+  welcome: number
+  reward_doc: number
+  reward_eval: number
+  price_doc: number
+  price_eval: number
+  commission_pct: number
+  hold_hours: number
+  eval_tipos: string[]
+}
+/** Aviso de Campus (las adquisiciones repetidas de un documento se agrupan). */
+export type CampusNotice = { id: number; kind: string; ref: string | null; title: string; body: string | null; delta: number; count: number; read: boolean; updated_at: string }
 export type Thread = { id: string; other: PublicProfile; lastText: string | null; lastAt: string; lastMine: boolean; unread: boolean }
 export type Message = { id: number; sender: string; body: string | null; offer_id: string | null; created_at: string }
 export type OfferStatus = 'open' | 'paid' | 'released' | 'disputed' | 'refunded' | 'cancelled'
@@ -57,6 +82,8 @@ export type Pauta = {
   mime: string | null
   unlocks: number
   unlocked: boolean
+  /** Precio en brods (lo fija el servidor al publicar). */
+  price?: number | null
   created_at: string
 }
 
