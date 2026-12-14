@@ -16,6 +16,12 @@ export type PublicProfile = {
   color: string | null
   avatar: string | null
   bio: string | null
+  banner?: string | null
+  marco?: string | null
+  photo_path?: string | null
+  photo_unlocked?: boolean
+  stickers_unlocked?: boolean
+  brop_unlocked?: boolean
 }
 export type MyProfile = PublicProfile & { ingreso: string | null; semestre_preguntado: number | null }
 /** promo = regalados · earned = ganados · held = en un trade · pending = premios retenidos. */
@@ -81,11 +87,73 @@ export type PostDoc = {
   pages: number | null
   universidad: string
   price: number
+  /** Material: precio fijo y comisión del 20 %. Muro: precio del autor y 100 % para él. */
+  channel: 'material' | 'muro'
   unlocked: boolean
   /** Imagen con la parte visible del documento (encabezado y primera pregunta). */
   preview: string | null
 }
+/** Documento propio para elegir al compartir en el Muro. */
+export type MyDoc = {
+  id: number
+  titulo: string
+  ramo: string
+  tipo: PautaTipo
+  anio: number | null
+  price: number | null
+  status: string
+  channel: 'material' | 'muro'
+}
 export type Reply = { id: number; author: PublicProfile; body: string; created_at: string }
+
+/** Estado de acceso a Brop (lo calcula y conserva el servidor). */
+export type BropStatus = {
+  unlocked: boolean
+  balance: number
+  approved: number
+  requirement: number
+  best: number
+  month_best: number
+  season: string
+  physics_version: number
+}
+export type PersonalizationStatus = {
+  frame: boolean
+  banner: boolean
+  photo: boolean
+  stickers: boolean
+  photo_path: string | null
+  marco: string | null
+  banner_style: string | null
+  prices: {
+    username: number
+    frame: number
+    photo: number
+    photo_change: number
+    stickers: number
+    banner: number
+  }
+}
+export type BropRankRow = {
+  rank: number
+  uid: string
+  score: number
+  handle: string | null
+  nombre: string | null
+  avatar: string | null
+  color: string | null
+  marco: string | null
+  photo_path: string | null
+  pais: string | null
+  universidad: string | null
+  is_me: boolean
+}
+export type BropRanking = {
+  season: string
+  category: 'global' | 'local' | 'university'
+  rows: BropRankRow[]
+  me: { rank: number; score: number } | null
+}
 export type PautaTipo = 'control' | 'prueba' | 'examen' | 'taller' | 'apunte' | 'otro'
 export type Pauta = {
   id: number
@@ -132,6 +200,12 @@ const MESSAGES: Record<string, string> = {
   FALTA_MIGRACION: 'Falta aplicar la actualización de carpetas en Supabase (SQL 003_carpetas.sql).',
   FALTA_BUCKET: 'Falta crear el espacio de archivos de los ramos en Supabase (SQL 002_archivos_ramos.sql).',
   ACCION: 'La función social está desactualizada y no reconoce esta acción. Vuelve a desplegarla en Supabase.',
+  BROP_BLOQUEADO: 'Brop todavía está bloqueado. Necesitas 500 Brods de saldo o un documento aprobado en Material.',
+  PARTIDA_YA_CERRADA: 'Esta partida ya fue registrada.',
+  VERSION: 'El juego se actualizó. Recarga la página para seguir.',
+  PRECIO_INVALIDO: 'El precio debe estar entre 1 y 500 Brods.',
+  DOCUMENTO_AJENO: 'Ese archivo ya está publicado por otra persona.',
+  ARCHIVO_INVALIDO: 'El archivo no pasó la validación. Intenta subirlo de nuevo.',
 }
 
 /** Texto para mostrarle al usuario a partir de un error. */

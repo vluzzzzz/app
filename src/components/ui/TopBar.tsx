@@ -167,6 +167,8 @@ function crumbsOf(route: Route, ctx: { subjects: ReturnType<typeof useAppStore.g
       return [home, { label: 'Campus', go: { name: 'campus' } }, { label: 'Mensajes' }]
     case 'brods':
       return [home, { label: 'Campus', go: { name: 'campus' } }, { label: 'Billetera' }]
+    case 'brop':
+      return [home, { label: 'Campus', go: { name: 'campus' } }, { label: 'Billetera', go: { name: 'brods' } }, { label: 'Brop' }]
     case 'settings':
       return route.section && settingsSection(route.section)
         ? [home, { label: 'Ajustes', go: { name: 'settings' } }, { label: settingsSection(route.section)!.label }]

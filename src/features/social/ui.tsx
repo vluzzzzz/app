@@ -4,6 +4,7 @@ import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
 import type { MyProfile, PublicProfile } from '../../lib/social'
 import { accentRgb } from '../../lib/accents'
 import { avatarSrc } from '../../lib/avatars'
+import { frameStyle } from '../../lib/frames'
 import { MONTH_NAMES } from '../../lib/schedule'
 import { SPRING } from '../../lib/motion'
 import { RAISED } from '../../components/ui/relief'
@@ -34,11 +35,30 @@ export function timeAgo(iso: string): string {
 export const fileSize = (n: number | null | undefined) =>
   !n ? '' : n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(n / 1024))} KB`
 
-/** Foto del perfil: el avatar elegido en Brody, o la inicial sobre su color. */
-export function Avatar({ p, size = 40 }: { p: Pick<PublicProfile, 'avatar' | 'color' | 'nombre' | 'handle'>; size?: number }) {
+/** Foto del perfil: la foto personalizada, el avatar elegido en Brody o la inicial sobre su color. */
+export function Avatar({
+  p,
+  size = 40,
+  marco,
+}: {
+  p: Pick<PublicProfile, 'avatar' | 'color' | 'nombre' | 'handle'> & { photo_path?: string | null; marco?: string | null }
+  size?: number
+  /** Marco opcional; si no se pasa, se usa el del perfil. */
+  marco?: string | null
+}) {
   const initial = (p.nombre || p.handle || '?').trim().charAt(0).toUpperCase()
-  if (p.avatar) {
-    return (
+  let inner
+  if (p.photo_path) {
+    inner = (
+      <span
+        className="flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-white ring-1 ring-ink/[0.06]"
+        style={{ width: size, height: size }}
+      >
+        <img src={p.photo_path} alt="" className="h-full w-full object-cover" />
+      </span>
+    )
+  } else if (p.avatar) {
+    inner = (
       <span
         className="flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-white ring-1 ring-ink/[0.06]"
         style={{ width: size, height: size }}
@@ -46,13 +66,27 @@ export function Avatar({ p, size = 40 }: { p: Pick<PublicProfile, 'avatar' | 'co
         <img src={avatarSrc(p.avatar)} alt="" className="h-full w-full object-contain" />
       </span>
     )
+  } else {
+    inner = (
+      <span
+        className="flex shrink-0 items-center justify-center rounded-full font-semibold text-white"
+        style={{ ...RAISED, width: size, height: size, fontSize: size * 0.42, backgroundColor: `rgb(${accentRgb(p.color ?? 'gray')})` }}
+      >
+        {initial}
+      </span>
+    )
   }
+  const ring = frameStyle(marco ?? p.marco)
+  if (!ring) return inner
+  const pad = Math.max(2, Math.round(size * 0.075))
   return (
     <span
-      className="flex shrink-0 items-center justify-center rounded-full font-semibold text-white"
-      style={{ ...RAISED, width: size, height: size, fontSize: size * 0.42, backgroundColor: `rgb(${accentRgb(p.color ?? 'gray')})` }}
+      className="flex shrink-0 items-center justify-center rounded-full"
+      style={{ width: size, height: size, padding: pad, background: ring }}
     >
-      {initial}
+      <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full [&>span]:!h-full [&>span]:!w-full">
+        {inner}
+      </span>
     </span>
   )
 }

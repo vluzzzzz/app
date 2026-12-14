@@ -12,6 +12,7 @@ import {
   type Thread,
 } from '../lib/social'
 import { SPRING } from '../lib/motion'
+import { isSticker } from '../lib/stickers'
 import { Chip, IconTile, Panel, type ChipTone } from '../components/ui/Panel'
 import {
   ChevronLeft,
@@ -26,6 +27,7 @@ import {
   SendIcon,
 } from '../components/ui/Icons'
 import { attempt, useSocial } from '../features/social/store'
+import { StickerButton } from '../features/social/Stickers'
 import {
   Avatar,
   CommunityGate,
@@ -254,6 +256,14 @@ export function Conversation({
     onActivity()
   }
 
+  const sendSticker = async (char: string) => {
+    const r = await attempt(() => call<{ message: Message }>('send', { id, body: char }))
+    if (!r) return
+    lastId.current = Math.max(lastId.current, r.message.id)
+    setMsgs((m) => [...(m ?? []), r.message])
+    onActivity()
+  }
+
   const offerAction = async (action: string, offer: Offer, done?: string) => {
     const r = await attempt(() => call(action, { offer: offer.id }))
     if (!r) return
@@ -305,6 +315,10 @@ export function Conversation({
               <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
                 {offer ? (
                   <OfferCard offer={offer} me={me} onAction={offerAction} onDownload={download} />
+                ) : m.body && isSticker(m.body) ? (
+                  <div className="select-none text-[42px] leading-none" title={new Date(m.created_at).toLocaleString()}>
+                    {m.body}
+                  </div>
                 ) : (
                   <div
                     className={`max-w-[78%] whitespace-pre-wrap break-words rounded-[20px] px-4 py-2.5 text-[15px] ${
@@ -344,6 +358,7 @@ export function Conversation({
         >
           <PaperclipIcon className="h-5 w-5" />
         </button>
+        <StickerButton onPick={(char) => void sendSticker(char)} />
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}

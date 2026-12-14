@@ -1,7 +1,19 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import type { Route } from '../../App'
-import { call, type Post, type PostDoc, type PublicProfile, type Reply } from '../../lib/social'
+import {
+  FILE_ACCEPT,
+  call,
+  fileProblem,
+  sha256,
+  uploadTo,
+  type MyDoc,
+  type PautaTipo,
+  type Post,
+  type PostDoc,
+  type PublicProfile,
+  type Reply,
+} from '../../lib/social'
 import { SPRING } from '../../lib/motion'
 import { FloatingMenu, itemIn } from '../../components/ui/Floating'
 import {
@@ -17,7 +29,8 @@ import {
   TrashIcon,
 } from '../../components/ui/Icons'
 import { attempt, useSocial } from '../social/store'
-import { Avatar, Modal, PrimaryButton, displayName, semLabel, timeAgo } from '../social/ui'
+import { StickerButton } from '../social/Stickers'
+import { Avatar, GhostButton, INPUT, Modal, PrimaryButton, displayName, fileSize, semLabel, timeAgo } from '../social/ui'
 
 /*
  * Inicio de Campus. Todo va plano sobre el fondo de la app: las publicaciones se
@@ -162,12 +175,32 @@ export function CampusFeed({ navigate }: { navigate: (r: Route) => void }) {
   )
 }
 
-/** "Comparte algo con tu carrera…": una sola línea que crece al escribir. */
+type Attachment =
+  | { kind: 'existing'; doc: MyDoc }
+  | {
+      kind: 'new'
+      titulo: string
+      ramo: string
+      tipo: PautaTipo
+      anio: number
+      price: number
+      path: string
+      size: number
+      mime: string
+      sha: string
+    }
+
+const docPrice = (d: Pick<MyDoc, 'channel' | 'price' | 'tipo'>) =>
+  d.price ?? (d.channel === 'material' && ['prueba', 'examen', 'control'].includes(d.tipo) ? 15 : 10)
+
+/** "Comparte algo con tu carrera…": texto y, si quieres, un documento con precio. */
 function Composer({ onPosted }: { onPosted: () => void }) {
   const profile = useSocial((s) => s.profile)!
   const notify = useSocial((s) => s.notify)
   const [body, setBody] = useState('')
   const [ramo, setRamo] = useState('')
+  const [attach, setAttach] = useState<Attachment | null>(null)
+  const [attachOpen, setAttachOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const area = useRef<HTMLTextAreaElement>(null)
 
@@ -179,32 +212,61 @@ function Composer({ onPosted }: { onPosted: () => void }) {
   }, [body])
 
   const send = async () => {
-    if (!body.trim() || busy) return
+    const text = body.trim() || (attach ? (attach.kind === 'new' ? attach.titulo : attach.doc.titulo) : '')
+    if (!text || busy) return
     setBusy(true)
-    const r = await attempt(() => call('post', { body: body.trim(), ramo: ramo.trim() || undefined }))
+    let r: unknown = null
+    if (attach?.kind === 'existing') {
+      r = await attempt(() => call('muroPost', { body: text, ramo: ramo.trim() || undefined, pauta: attach.doc.id }))
+    } else if (attach?.kind === 'new') {
+      r = await attempt(() =>
+        call('muroPublish', {
+          body: text,
+          ramo: ramo.trim() || attach.ramo,
+          titulo: attach.titulo,
+          tipo: attach.tipo,
+          anio: attach.anio,
+          price: attach.price,
+          path: attach.path,
+          size: attach.size,
+          mime: attach.mime,
+          sha256: attach.sha,
+        }),
+      )
+    } else {
+      r = await attempt(() => call('post', { body: text, ramo: ramo.trim() || undefined }))
+    }
     setBusy(false)
     if (!r) return
+    if (attach?.kind === 'new' && (r as { reused?: boolean }).reused) {
+      notify('Ese documento ya estaba publicado: se compartió con sus condiciones originales, sin premio.')
+    } else {
+      notify(attach ? 'Publicado en el Muro.' : 'Publicado.')
+    }
     setBody('')
     setRamo('')
-    notify('Publicado.')
+    setAttach(null)
     onPosted()
   }
 
-  const writing = body.trim().length > 0
+  const writing = body.trim().length > 0 || !!attach
   return (
     <div>
       <div className="flex items-start gap-3">
         <Avatar p={profile} size={44} />
-        <textarea
-          ref={area}
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          maxLength={1500}
-          rows={1}
-          placeholder="Comparte algo con tu carrera…"
-          aria-label="Escribe una publicación"
-          className="min-h-[44px] flex-1 resize-none rounded-[22px] bg-transparent px-5 py-[11px] text-[15px] leading-snug text-ink outline-none ring-1 ring-ink/[0.12] placeholder:text-ink/40 focus:ring-ink/25"
-        />
+        <div className="min-w-0 flex-1">
+          <textarea
+            ref={area}
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            maxLength={1500}
+            rows={1}
+            placeholder="Comparte algo con tu carrera…"
+            aria-label="Escribe una publicación"
+            className="min-h-[44px] w-full resize-none rounded-[22px] bg-transparent px-5 py-[11px] text-[15px] leading-snug text-ink outline-none ring-1 ring-ink/[0.12] placeholder:text-ink/40 focus:ring-ink/25"
+          />
+          {attach && <AttachedDoc attach={attach} onRemove={() => setAttach(null)} />}
+        </div>
       </div>
       <AnimatePresence initial={false}>
         {writing && (
@@ -215,7 +277,7 @@ function Composer({ onPosted }: { onPosted: () => void }) {
             transition={{ height: SPRING.soft, opacity: { duration: 0.15 } }}
             className="overflow-hidden"
           >
-            <div className="flex items-center gap-3 pl-[56px] pt-2.5">
+            <div className="flex items-center gap-2 pl-[56px] pt-2.5">
               <input
                 value={ramo}
                 onChange={(e) => setRamo(e.target.value)}
@@ -223,6 +285,14 @@ function Composer({ onPosted }: { onPosted: () => void }) {
                 placeholder="Ramo (opcional)"
                 className="h-9 min-w-0 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-ink/40"
               />
+              <button
+                type="button"
+                onClick={() => setAttachOpen(true)}
+                className="flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13.5px] font-semibold text-ink/60 transition-colors hover:bg-ink/[0.05] hover:text-ink"
+              >
+                <FileTextIcon className="h-[17px] w-[17px]" />
+                Documento
+              </button>
               <PrimaryButton small disabled={busy} onClick={send}>
                 Publicar
               </PrimaryButton>
@@ -230,7 +300,272 @@ function Composer({ onPosted }: { onPosted: () => void }) {
           </motion.div>
         )}
       </AnimatePresence>
+      <AttachModal open={attachOpen} onClose={() => setAttachOpen(false)} ramo={ramo} onAttach={setAttach} />
     </div>
+  )
+}
+
+function AttachedDoc({ attach, onRemove }: { attach: Attachment; onRemove: () => void }) {
+  const title = attach.kind === 'new' ? attach.titulo : attach.doc.titulo
+  const ramo = attach.kind === 'new' ? attach.ramo : attach.doc.ramo
+  const channel = attach.kind === 'new' ? 'muro' : attach.doc.channel
+  const price = attach.kind === 'new' ? attach.price : docPrice(attach.doc)
+  return (
+    <div className="mt-2 flex items-center gap-3 rounded-xl bg-ink/[0.04] px-3 py-2.5">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-ink/60 ring-1 ring-ink/[0.06]">
+        <FileTextIcon className="h-[18px] w-[18px]" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[13.5px] font-semibold text-ink">{title}</p>
+        <p className="truncate text-[12px] text-ink/50">
+          {ramo} · {channel === 'muro' ? 'Muro' : 'Material'} · {price} Brods ·{' '}
+          {channel === 'muro' ? '100% para ti' : '20% para ti, condiciones originales'}
+        </p>
+      </div>
+      <button type="button" onClick={onRemove} className="shrink-0 text-[12.5px] font-semibold text-ink/45 hover:text-ink">
+        Quitar
+      </button>
+    </div>
+  )
+}
+
+/**
+ * Adjuntar un documento. Dos caminos:
+ *  · Vender uno nuevo en el Muro: el autor fija el precio, el archivo se
+ *    valida en el servidor y no hay premio por publicar.
+ *  · Compartir uno propio ya existente: conserva sus condiciones originales
+ *    (Material mantiene precio fijo y comisión del 20 %).
+ */
+function AttachModal({
+  open,
+  onClose,
+  onAttach,
+  ramo,
+}: {
+  open: boolean
+  onClose: () => void
+  onAttach: (a: Attachment) => void
+  ramo: string
+}) {
+  const notify = useSocial((s) => s.notify)
+  const [tab, setTab] = useState<'nuevo' | 'material'>('nuevo')
+  const [docs, setDocs] = useState<MyDoc[] | null>(null)
+  const [file, setFile] = useState<File | null>(null)
+  const [titulo, setTitulo] = useState('')
+  const [docRamo, setDocRamo] = useState('')
+  const [tipo, setTipo] = useState<PautaTipo>('control')
+  const [anio, setAnio] = useState(new Date().getFullYear())
+  const [price, setPrice] = useState(10)
+  const [busy, setBusy] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    setTab('nuevo')
+    setFile(null)
+    setTitulo('')
+    setDocRamo(ramo)
+    setTipo('control')
+    setAnio(new Date().getFullYear())
+    setPrice(10)
+  }, [open, ramo])
+
+  useEffect(() => {
+    if (!open) return
+    setDocs(null)
+    void attempt(() => call<{ docs: MyDoc[] }>('myDocs')).then((r) => setDocs(r?.docs ?? []))
+  }, [open])
+
+  const selectFile = (f: File) => {
+    const problem = fileProblem(f)
+    if (problem) return notify(problem)
+    setFile(f)
+    if (!titulo) setTitulo(f.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').slice(0, 120))
+    if (!docRamo) setDocRamo(ramo)
+  }
+
+  const valid = !!file && titulo.trim().length >= 2 && docRamo.trim().length >= 2 && price >= 1 && price <= 500
+
+  const attachNew = async () => {
+    if (!file || !valid || busy) return
+    setBusy(true)
+    const up = await attempt(async () => {
+      const hash = await sha256(file)
+      const r = await call<{ url: string; path: string }>('pautaUploadUrl', { size: file.size, mime: file.type })
+      await uploadTo(r.url, file)
+      return { hash, path: r.path }
+    })
+    setBusy(false)
+    if (!up) return
+    onAttach({
+      kind: 'new',
+      titulo: titulo.trim(),
+      ramo: docRamo.trim(),
+      tipo,
+      anio,
+      price,
+      path: up.path,
+      size: file.size,
+      mime: file.type,
+      sha: up.hash,
+    })
+    onClose()
+  }
+
+  const label = 'mb-1.5 block text-[13.5px] font-medium text-ink/55'
+  return (
+    <Modal open={open} onClose={onClose} title="Adjuntar documento" width={560}>
+      <div className="flex rounded-full bg-ink/[0.05] p-1 text-[13.5px]" role="tablist" aria-label="Tipo de documento">
+        {(
+          [
+            ['nuevo', 'Vender uno nuevo'],
+            ['material', 'Mis documentos'],
+          ] as const
+        ).map(([id, text]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={`h-8 flex-1 rounded-full transition-colors ${tab === id ? 'bg-[rgb(var(--card))] font-semibold text-ink shadow-sm' : 'text-ink/50 hover:text-ink'}`}
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'nuevo' ? (
+        <div className="mt-5 space-y-4">
+          <input
+            ref={input}
+            type="file"
+            accept={FILE_ACCEPT}
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              e.target.value = ''
+              if (f) selectFile(f)
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => input.current?.click()}
+            className="flex w-full items-center gap-3 rounded-[18px] border-2 border-dashed border-ink/[0.12] p-4 text-left transition-colors hover:bg-ink/[0.02]"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-ink/[0.04] text-ink/60">
+              <FileTextIcon className="h-5 w-5" />
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-[14.5px] font-semibold text-ink">{file ? file.name : 'Elegir archivo'}</span>
+              <span className="block text-[12.5px] text-ink/45">{file ? fileSize(file.size) : 'PDF o imagen, hasta 15 MB'}</span>
+            </span>
+          </button>
+          <div>
+            <label className={label} htmlFor="muro-titulo">
+              Título
+            </label>
+            <input id="muro-titulo" value={titulo} onChange={(e) => setTitulo(e.target.value)} maxLength={120} placeholder="Ej: Control 2 resuelto" className={INPUT} />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={label} htmlFor="muro-ramo">
+                Ramo
+              </label>
+              <input id="muro-ramo" value={docRamo} onChange={(e) => setDocRamo(e.target.value)} maxLength={60} placeholder="Ej: Cálculo II" className={INPUT} />
+            </div>
+            <div>
+              <label className={label} htmlFor="muro-precio">
+                Precio (Brods)
+              </label>
+              <input
+                id="muro-precio"
+                type="number"
+                min={1}
+                max={500}
+                value={price}
+                onChange={(e) => setPrice(Number(e.target.value))}
+                className={INPUT}
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <span className={label}>Tipo</span>
+              <select value={tipo} onChange={(e) => setTipo(e.target.value as PautaTipo)} className={`${INPUT} px-3`}>
+                {[
+                  ['control', 'Control'],
+                  ['prueba', 'Prueba'],
+                  ['examen', 'Examen'],
+                  ['taller', 'Taller'],
+                  ['apunte', 'Apunte'],
+                  ['otro', 'Otro'],
+                ].map(([v, t]) => (
+                  <option key={v} value={v}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className={label} htmlFor="muro-anio">
+                Año
+              </label>
+              <select id="muro-anio" value={anio} onChange={(e) => setAnio(Number(e.target.value))} className={`${INPUT} px-3`}>
+                {Array.from({ length: 10 }, (_, i) => new Date().getFullYear() - i).map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <p className="rounded-xl bg-ink/[0.035] px-3.5 py-3 text-[12.5px] leading-snug text-ink/55">
+            Sin premio por publicar. El archivo se valida en el servidor y, en cada venta, el 100 % del precio va para ti. Se paga con Brods
+            ganados.
+          </p>
+          <div className="flex justify-end gap-2">
+            <GhostButton onClick={onClose}>Cancelar</GhostButton>
+            <PrimaryButton disabled={!valid || busy} onClick={() => void attachNew()}>
+              {busy ? 'Subiendo…' : 'Adjuntar al Muro'}
+            </PrimaryButton>
+          </div>
+        </div>
+      ) : docs === null ? (
+        <p className="py-8 text-center text-[13.5px] text-ink/45">Cargando tus documentos…</p>
+      ) : docs.length === 0 ? (
+        <p className="py-8 text-center text-[13.5px] text-ink/45">Todavía no tienes documentos publicados. Sube uno nuevo o publica en Material.</p>
+      ) : (
+        <div className="mt-4 space-y-1">
+          <p className="mb-2 text-[12.5px] leading-snug text-ink/50">
+            Se comparte el mismo documento, sin crear otro producto. Material conserva su precio fijo y su comisión del 20 %; una venta del
+            Muro entrega el 100 %.
+          </p>
+          {docs.map((d) => (
+            <button
+              key={d.id}
+              type="button"
+              onClick={() => {
+                onAttach({ kind: 'existing', doc: d })
+                onClose()
+              }}
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-ink/[0.04]"
+            >
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-ink/[0.04] text-ink/60">
+                <FileTextIcon className="h-[18px] w-[18px]" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[14px] font-semibold text-ink">{d.titulo}</span>
+                <span className="block truncate text-[12px] text-ink/45">
+                  {d.ramo} · {d.channel === 'muro' ? 'Muro' : 'Material'} · {docPrice(d)} Brods
+                </span>
+              </span>
+              <span className="shrink-0 text-[12.5px] font-semibold text-ink/55">Adjuntar</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </Modal>
   )
 }
 
@@ -442,6 +777,7 @@ function PostItem({
                   aria-label="Agrega un comentario"
                   className="h-9 min-w-0 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-ink/40"
                 />
+                <StickerButton onPick={(char) => setText((t) => (t ? `${t} ${char}` : char))} />
                 <button
                   type="button"
                   onClick={() => void reply()}
@@ -507,6 +843,8 @@ function DocAttachment({ doc, onChange }: { doc: PostDoc; onChange: (d: PostDoc)
     }
   }
   const balance = wallet ? wallet.promo + wallet.earned : 0
+  // El Muro se paga solo con Brods ganados (los de bienvenida no se transfieren).
+  const available = doc.channel === 'muro' ? (wallet?.earned ?? 0) : balance
 
   const details = [doc.ramo, doc.pages ? `${doc.pages} ${doc.pages === 1 ? 'página' : 'páginas'}` : doc.anio ? String(doc.anio) : null]
     .filter(Boolean)
@@ -516,7 +854,12 @@ function DocAttachment({ doc, onChange }: { doc: PostDoc; onChange: (d: PostDoc)
     <div className="mt-3 flex gap-5 rounded-xl bg-ink/[0.05] p-3.5">
       <ProtectedThumb preview={doc.preview} />
       <div className="flex min-w-0 flex-1 flex-col py-1">
-        <p className="line-clamp-2 text-[15.5px] font-semibold leading-snug text-ink">{doc.titulo}</p>
+        <div className="flex items-start gap-2">
+          <p className="line-clamp-2 min-w-0 flex-1 text-[15.5px] font-semibold leading-snug text-ink">{doc.titulo}</p>
+          <span className="mt-0.5 shrink-0 rounded-full bg-ink/[0.06] px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-ink/50">
+            {doc.channel === 'muro' ? 'Muro' : 'Material'}
+          </span>
+        </div>
         <p className="mt-1 truncate text-[13.5px] text-ink/50">{details}</p>
         <p className="truncate text-[13.5px] text-ink/50">{doc.universidad}</p>
         <div className="mt-auto pt-3">
@@ -547,12 +890,19 @@ function DocAttachment({ doc, onChange }: { doc: PostDoc; onChange: (d: PostDoc)
           <span className="font-semibold text-ink">{doc.titulo}</span> de {doc.ramo} cuesta {doc.price} brods. Después lo puedes abrir cuando
           quieras, sin pagar de nuevo.
         </p>
-        <p className="mt-2 text-[13.5px] text-ink/45">Tu saldo: {balance} brods</p>
+        <p className="mt-2 text-[13.5px] leading-snug text-ink/45">
+          {doc.channel === 'muro'
+            ? 'Venta del Muro: el 100 % del precio va para el autor y se paga solo con Brods ganados.'
+            : 'Material: el autor recibe el 20 % del precio como comisión.'}
+        </p>
+        <p className="mt-2 text-[13.5px] text-ink/45">
+          {doc.channel === 'muro' ? `Tus Brods ganados: ${available}` : `Tu saldo: ${balance} brods`}
+        </p>
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" onClick={() => setConfirming(false)} className="h-10 rounded-full px-4 text-[14px] font-medium text-ink/60 hover:text-ink">
             Cancelar
           </button>
-          <PrimaryButton disabled={busy || balance < doc.price} onClick={() => void openDoc()}>
+          <PrimaryButton disabled={busy || available < doc.price} onClick={() => void openDoc()}>
             Adquirir por {doc.price}
           </PrimaryButton>
         </div>

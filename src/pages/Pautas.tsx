@@ -123,7 +123,7 @@ export function Library({
           </div>
         ) : list.length === 0 ? (
           <EmptyNote>
-            {ramo || tipo ? 'No hay pautas con esos filtros todavía.' : 'Todavía no hay pautas de tu universidad. Sube la primera y gana 20 brods.'}
+            {ramo || tipo ? 'No hay pautas con esos filtros todavía.' : `Todavía no hay pautas de tu universidad. Sube la primera y gana ${eco.reward_doc} brods.`}
           </EmptyNote>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
@@ -368,7 +368,7 @@ function UploadPauta({ open, onClose, onDone }: { open: boolean; onClose: () => 
       </div>
 
       <p className="mt-4 text-[13px] leading-snug text-ink/45">
-        Sube solo pruebas ya rendidas. Si el archivo es igual a uno que ya está, igual ganas 5 brods.
+        Sube solo pruebas ya rendidas. Si el archivo es igual a uno que ya está publicado, no da premio.
       </p>
       <div className="mt-6 flex justify-end gap-2">
         <GhostButton onClick={onClose}>Cancelar</GhostButton>

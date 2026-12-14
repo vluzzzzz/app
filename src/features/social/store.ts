@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
-import { call, errorText, SocialError, type Economy, type MyProfile, type Wallet } from '../../lib/social'
+import { call, errorText, SocialError, type BropStatus, type Economy, type MyProfile, type PersonalizationStatus, type Wallet } from '../../lib/social'
 
 type Status = 'idle' | 'loading' | 'ready' | 'error'
 
@@ -13,11 +13,17 @@ type SocialState = {
   /** Avisos de Campus sin leer. */
   notices: number
   economy: Economy | null
+  /** Acceso y récords de Brop, calculados por el servidor. */
+  brop: BropStatus | null
+  /** Desbloqueos permanentes de personalización. */
+  unlocks: PersonalizationStatus | null
   toast: { id: number; text: string } | null
   refresh: () => Promise<void>
   setProfile: (p: MyProfile) => void
   setWallet: (w: Wallet) => void
   setNotices: (n: number) => void
+  setBrop: (b: BropStatus | null) => void
+  setUnlocks: (u: PersonalizationStatus | null) => void
   notify: (text: string) => void
 }
 
@@ -34,11 +40,13 @@ export const useSocial = create<SocialState>((set, get) => ({
   unread: 0,
   notices: 0,
   economy: null,
+  brop: null,
+  unlocks: null,
   toast: null,
   async refresh() {
     if (get().status === 'idle') set({ status: 'loading' })
     try {
-      const r = await call<{ profile: MyProfile | null; wallet: Wallet; unread: number; economy?: Economy | null; notifications?: number }>('me')
+      const r = await call<{ profile: MyProfile | null; wallet: Wallet; unread: number; economy?: Economy | null; brop?: BropStatus | null; unlocks?: PersonalizationStatus | null; notifications?: number }>('me')
       set({
         status: 'ready',
         errorCode: null,
@@ -47,6 +55,8 @@ export const useSocial = create<SocialState>((set, get) => ({
         unread: r.unread,
         notices: r.notifications ?? 0,
         economy: r.economy ?? get().economy,
+        brop: r.brop ?? get().brop,
+        unlocks: r.unlocks ?? get().unlocks,
       })
     } catch (e) {
       set({ status: get().profile ? 'ready' : 'error', errorCode: e instanceof SocialError ? e.code : 'ERROR_SERVIDOR' })
@@ -55,6 +65,8 @@ export const useSocial = create<SocialState>((set, get) => ({
   setProfile: (profile) => set({ profile }),
   setWallet: (wallet) => set({ wallet }),
   setNotices: (notices) => set({ notices }),
+  setBrop: (brop) => set({ brop }),
+  setUnlocks: (unlocks) => set({ unlocks }),
   notify(text) {
     const id = Date.now()
     set({ toast: { id, text } })

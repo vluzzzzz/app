@@ -22,6 +22,10 @@ export function ProfileSetup({ intro = false, onDone }: { intro?: boolean; onDon
   const userName = useAppStore((s) => s.userName)
   const avatar = useAppStore((s) => s.avatar)
   const accent = useAppStore((s) => s.accent)
+  const unlocks = useSocial((s) => s.unlocks)
+  const wallet = useSocial((s) => s.wallet)
+  const handlePrice = unlocks?.prices.username ?? 1000
+  const balance = wallet ? wallet.promo + wallet.earned : 0
 
   const now = new Date()
   const [handle, setHandle] = useState(profile?.handle ?? '')
@@ -108,7 +112,17 @@ export function ProfileSetup({ intro = false, onDone }: { intro?: boolean; onDon
       )}
 
       <div className="mb-5 flex items-center gap-3 rounded-[20px] bg-ink/[0.035] p-3.5">
-        <Avatar p={{ avatar: avatar || null, color: profile?.color ?? accent, nombre: userName, handle: clean }} size={44} />
+        <Avatar
+          p={{
+            avatar: avatar || null,
+            color: profile?.color ?? accent,
+            nombre: userName,
+            handle: clean,
+            photo_path: profile?.photo_path ?? null,
+            marco: profile?.marco ?? null,
+          }}
+          size={44}
+        />
         <div className="min-w-0">
           <p className="truncate text-[15px] font-semibold text-ink">{userName || 'Estudiante'}</p>
           <p className="truncate text-[13.5px] text-ink/45">{clean ? `@${clean}` : 'Tu @ aparecerá aquí'}</p>
@@ -134,6 +148,11 @@ export function ProfileSetup({ intro = false, onDone }: { intro?: boolean; onDon
             {handleState === 'ok' && <CheckIcon className="absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-500" />}
           </div>
           {handleHint && <p className={`mt-1.5 text-[12.5px] ${handleHint.tone}`}>{handleHint.text}</p>}
+          {!intro && profile?.handle && clean && clean !== profile.handle && (
+            <p className="mt-1.5 text-[12.5px] text-ink/45">
+              Cambiar tu @ cuesta {handlePrice.toLocaleString('es-CL')} Brods (saldo: {balance.toLocaleString('es-CL')}). El primero fue gratis.
+            </p>
+          )}
         </div>
 
         <div>

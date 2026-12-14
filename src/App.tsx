@@ -24,6 +24,7 @@ import { Muro } from './pages/Muro'
 import { Mensajes } from './pages/Mensajes'
 import { Pautas } from './pages/Pautas'
 import { Brods } from './pages/Brods'
+import { Brop } from './pages/Brop'
 import { RamoPage, NuevoRamoPage } from './pages/RamoPage'
 import { RamosMobile } from './pages/RamosMobile'
 import { Campus, type CampusTab } from './pages/Campus'
@@ -58,6 +59,7 @@ export type Route =
   | { name: 'mensajes'; uid?: string }
   | { name: 'pautas' }
   | { name: 'brods' }
+  | { name: 'brop' }
   // El espacio de un ramo (Archivos | Calculadora); en PC también el alta de un ramo.
   | { name: 'ramo'; id: string; tab?: 'archivos' | 'calculadora'; folder?: string | null; file?: number; collection?: string }
   | { name: 'nuevo-ramo' }
@@ -307,6 +309,7 @@ export default function App() {
               {route.name === 'mensajes' && <Mensajes navigate={nav} startWith={route.uid} />}
               {route.name === 'pautas' && <Pautas navigate={nav} />}
               {route.name === 'brods' && <Brods navigate={nav} />}
+              {route.name === 'brop' && <Brop navigate={nav} />}
               {route.name === 'ramos' && <RamosMobile navigate={nav} startAdding={route.add} />}
               {route.name === 'ramo' && !isDesktop && (
                 <RamoMobile id={route.id} tab={route.tab ?? 'archivos'} folder={route.folder ?? null} navigate={nav} />

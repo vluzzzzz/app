@@ -2,6 +2,7 @@
 // poder ver y probar la comunidad sin Supabase. Nunca entra al build de producción
 // (social.ts solo lo importa si import.meta.env.DEV).
 import { SocialError, type LedgerItem, type MyProfile, type Offer, type PublicProfile } from './social'
+import { bropReward, validateRun, type BropInput } from '../features/brop/engine'
 
 const ME = 'yo'
 const U = 'Universidad de Tarapacá'
@@ -41,6 +42,11 @@ const db = {
     bio: seeded ? 'Programo de noche y tomo café de más' : null,
     ingreso: seeded ? '2023-03' : null,
     semestre_preguntado: null,
+    marco: seeded ? 'tinta' : null,
+    banner: seeded ? 'esmeralda' : null,
+    photo_path: null,
+    photo_unlocked: false,
+    stickers_unlocked: false,
   } as MyProfile,
   wallet: { uid: ME, promo: 40, earned: 18, held: 0, pending: 3 },
   ledger: [
@@ -85,7 +91,7 @@ const db = {
     { id: 11, owner: 'u6', ramo: 'Cálculo II', titulo: 'Prueba 2 — 2025', tipo: 'prueba', anio: 2025, file_size: 1_006_763, mime: 'application/pdf', unlocks: 14, created_at: ago(120), file: 'Pauta prueba 2.pdf' },
     { id: 12, owner: 'u3', ramo: 'Física', titulo: 'Evaluaciones de cinemática 2023–2025', tipo: 'examen', anio: 2025, file_size: 383_936, mime: 'application/pdf', unlocks: 22, created_at: ago(400), file: 'Evaluacion Cinematica 2023-2025.pdf' },
     { id: 13, owner: 'u8', ramo: 'Cálculo II', titulo: 'Pauta del control 2', tipo: 'control', anio: 2026, file_size: 1_411_233, mime: 'application/pdf', unlocks: 6, created_at: ago(1300), file: 'Pauta del control 2.pdf' },
-  ] as { id: number; owner: string; ramo: string; titulo: string; tipo: string; anio: number | null; file_size: number; mime: string; unlocks: number; created_at: string; file?: string }[],
+  ] as { id: number; owner: string; ramo: string; titulo: string; tipo: string; anio: number | null; file_size: number; mime: string; unlocks: number; created_at: string; file?: string; channel?: 'material' | 'muro'; price?: number; status?: string; sha?: string }[],
   unlocked: new Set<number>(),
   threads: [
     { id: 't1', other: 'u3', read: false },
@@ -125,6 +131,54 @@ const pendingSizes = new Map<string, { size: number; mime: string }>()
 
 const ECONOMY = { welcome: 50, reward_doc: 10, reward_eval: 15, price_doc: 10, price_eval: 15, commission_pct: 20, hold_hours: 72, eval_tipos: ['prueba', 'examen', 'control'] }
 const priceFor = (tipo: string) => (ECONOMY.eval_tipos.includes(tipo) ? ECONOMY.price_eval : ECONOMY.price_doc)
+
+// ---------- Brop y personalización (solo desarrollo) ----------
+const PRICES = { username: 1000, frame: 3000, photo: 4000, photo_change: 100, stickers: 5500, banner: 10000 }
+const bropState = {
+  unlocked: seeded,
+  best: seeded ? 12480 : 0,
+  month_best: seeded ? 8420 : 0,
+  season: new Date().toISOString().slice(0, 7),
+  active: null as null | { id: string; seed: number; started: number },
+}
+const unlocks = {
+  frame: seeded,
+  banner: seeded,
+  photo: false,
+  stickers: false,
+  photo_path: null as string | null,
+  marco: seeded ? 'tinta' : null as string | null,
+  banner_style: seeded ? 'esmeralda' : null as string | null,
+}
+const bropPayload = () => ({
+  unlocked: bropState.unlocked,
+  balance: db.wallet.promo + db.wallet.earned,
+  approved: db.pautas.filter((p) => p.owner === ME && (p.channel ?? 'material') === 'material').length,
+  requirement: 500,
+  best: bropState.best,
+  month_best: bropState.month_best,
+  season: bropState.season,
+  physics_version: 1,
+})
+const personalizationPayload = () => ({
+  frame: unlocks.frame,
+  banner: unlocks.banner,
+  photo: unlocks.photo,
+  stickers: unlocks.stickers,
+  photo_path: unlocks.photo_path,
+  marco: unlocks.marco,
+  banner_style: unlocks.banner_style,
+  prices: PRICES,
+})
+const rankingPeople = () => [
+  { uid: 'u3', score: 18420 },
+  { uid: 'u6', score: 15930 },
+  { uid: 'u1', score: 14110 },
+  { uid: 'u9', score: 12760 },
+  { uid: ME, score: bropState.month_best },
+  { uid: 'u2', score: 7110 },
+  { uid: 'u8', score: 6480 },
+]
 
 const devUrl = (file: string) => `/__dev/datos/${encodeURIComponent(file)}`
 const previews = new Map<string, Promise<{ preview: string | null; pages: number | null }>>()
@@ -173,7 +227,8 @@ async function docOf(id: number | null) {
     anio: x.anio,
     pages: extra.pages,
     universidad: U,
-    price: priceFor(x.tipo),
+    channel: x.channel === 'muro' ? 'muro' : 'material',
+    price: x.channel === 'muro' ? (x.price ?? 10) : priceFor(x.tipo),
     unlocked: x.owner === ME || db.unlocked.has(x.id),
     preview: extra.preview,
   }
@@ -216,6 +271,8 @@ export async function mockCall(action: string, d: Record<string, unknown>): Prom
         wallet: db.wallet,
         unread: db.threads.filter((t) => threadOut(t).unread).length,
         economy: ECONOMY,
+        brop: bropPayload(),
+        unlocks: personalizationPayload(),
         notifications: db.notices.filter((n) => !n.read).length,
       }
     case 'notifications':
@@ -227,7 +284,9 @@ export async function mockCall(action: string, d: Record<string, unknown>): Prom
       return { ok: !people.some((p) => p.handle === String(d.handle).toLowerCase()) }
     case 'saveProfile': {
       if (d.handle && people.some((p) => p.handle === String(d.handle).toLowerCase())) throw new SocialError('HANDLE_OCUPADO')
-      Object.assign(db.me, d, d.handle ? { handle: String(d.handle).toLowerCase() } : {})
+      const nextHandle = d.handle ? String(d.handle).toLowerCase() : null
+      if (d.handle && db.me.handle && db.me.handle !== nextHandle) spend(PRICES.username, 'username')
+      Object.assign(db.me, d, nextHandle ? { handle: nextHandle } : {})
       return { profile: db.me }
     }
     case 'searchUsers': {
@@ -314,10 +373,49 @@ export async function mockCall(action: string, d: Record<string, unknown>): Prom
         scope: { universidad: db.me.universidad, carrera: db.me.carrera },
       }
     }
-    case 'post':
+    case 'post': {
       needProfile()
-      db.posts.unshift({ id: ++seq, author: ME, ramo: (d.ramo as string) || null, body: String(d.body), likes: 0, replies: 0, created_at: new Date().toISOString(), doc: null })
+      let doc: number | null = null
+      if (d.pauta) {
+        const p = db.pautas.find((x) => x.id === Number(d.pauta))
+        if (!p) throw new SocialError('NO_EXISTE')
+        if (p.owner !== ME) throw new SocialError('NO_PERMITIDO')
+        doc = p.id
+      }
+      db.posts.unshift({ id: ++seq, author: ME, ramo: (d.ramo as string) || null, body: String(d.body), likes: 0, replies: 0, created_at: new Date().toISOString(), doc })
       return { id: seq }
+    }
+    case 'myDocs':
+      needProfile()
+      return {
+        docs: db.pautas
+          .filter((p) => p.owner === ME && (p.status ?? 'publicado') === 'publicado')
+          .map((p) => ({ ...p, channel: p.channel ?? 'material', price: p.channel === 'muro' ? p.price : priceFor(p.tipo), status: p.status ?? 'publicado' })),
+      }
+    case 'muroPost': {
+      needProfile()
+      const p = db.pautas.find((x) => x.id === Number(d.pauta))
+      if (!p) throw new SocialError('NO_EXISTE')
+      if (p.owner !== ME) throw new SocialError('NO_PERMITIDO')
+      db.posts.unshift({ id: ++seq, author: ME, ramo: (d.ramo as string) || p.ramo, body: String(d.body), likes: 0, replies: 0, created_at: new Date().toISOString(), doc: p.id })
+      return { id: seq }
+    }
+    case 'muroPublish': {
+      needProfile()
+      const price = Number(d.price)
+      if (!Number.isInteger(price) || price < 1 || price > 500) throw new SocialError('PRECIO_INVALIDO')
+      const sha = String(d.sha256 ?? '')
+      const orig = db.pautas.find((x) => x.sha && x.sha === sha)
+      if (orig) {
+        if (orig.owner !== ME) throw new SocialError('DOCUMENTO_AJENO')
+        db.posts.unshift({ id: ++seq, author: ME, ramo: String(d.ramo), body: String(d.body), likes: 0, replies: 0, created_at: new Date().toISOString(), doc: orig.id })
+        return { id: seq, pauta: orig.id, channel: orig.channel ?? 'material', price: orig.channel === 'muro' ? orig.price : priceFor(orig.tipo), status: orig.status ?? 'publicado', reused: true }
+      }
+      db.pautas.unshift({ id: ++seq, owner: ME, ramo: String(d.ramo), titulo: String(d.titulo), tipo: String(d.tipo), anio: Number(d.anio) || null, file_size: Number(d.size), mime: String(d.mime), unlocks: 0, created_at: new Date().toISOString(), channel: 'muro', price, status: 'publicado', sha })
+      const doc = seq
+      db.posts.unshift({ id: ++seq, author: ME, ramo: String(d.ramo), body: String(d.body), likes: 0, replies: 0, created_at: new Date().toISOString(), doc })
+      return { id: seq, pauta: doc, channel: 'muro', price, status: 'publicado', reused: false }
+    }
     case 'replies':
       return { replies: db.replies.filter((r) => r.parent === d.post).map((r) => ({ ...r, author: person(r.author) })) }
     case 'reply': {
@@ -343,14 +441,16 @@ export async function mockCall(action: string, d: Record<string, unknown>): Prom
       needProfile()
       return {
         pautas: db.pautas
+          .filter((p) => (p.channel ?? 'material') === 'material' && (p.status ?? 'publicado') === 'publicado')
           .filter((p) => (!d.ramo || p.ramo.toLowerCase().includes(String(d.ramo).toLowerCase())) && (!d.tipo || p.tipo === d.tipo))
           .map((p) => ({ ...p, price: priceFor(p.tipo), owner: person(p.owner), unlocked: p.owner === ME || db.unlocked.has(p.id) })),
       }
     case 'pautaUploadUrl':
       return { url: 'mock://upload', path: `pautas/${ME}/${++seq}` }
     case 'pautaCreate': {
-      const dup = db.pautas.some((p) => p.titulo === d.titulo)
-      db.pautas.unshift({ id: ++seq, owner: ME, ramo: String(d.ramo), titulo: String(d.titulo), tipo: String(d.tipo), anio: Number(d.anio) || null, file_size: Number(d.size), mime: String(d.mime), unlocks: 0, created_at: new Date().toISOString() })
+      const sha = String(d.sha256 ?? '')
+      const dup = db.pautas.some((p) => p.titulo === d.titulo || (p.sha && p.sha === sha))
+      db.pautas.unshift({ id: ++seq, owner: ME, ramo: String(d.ramo), titulo: String(d.titulo), tipo: String(d.tipo), anio: Number(d.anio) || null, file_size: Number(d.size), mime: String(d.mime), unlocks: 0, created_at: new Date().toISOString(), sha })
       const reward = dup ? 0 : ECONOMY.eval_tipos.includes(String(d.tipo)) ? ECONOMY.reward_eval : ECONOMY.reward_doc
       if (reward) move(reward, 'pending', 'publicacion')
       return { id: seq, reward, duplicate: dup, held: reward > 0, holdHours: ECONOMY.hold_hours }
@@ -359,8 +459,13 @@ export async function mockCall(action: string, d: Record<string, unknown>): Prom
       const p = db.pautas.find((x) => x.id === d.id)!
       let charged = 0
       if (p.owner !== ME && !db.unlocked.has(p.id)) {
-        charged = priceFor(p.tipo)
-        spend(charged, 'adquisicion')
+        charged = p.channel === 'muro' ? (p.price ?? 10) : priceFor(p.tipo)
+        if (p.channel === 'muro') {
+          if (db.wallet.earned < charged) throw new SocialError('SALDO_GANADO_INSUFICIENTE')
+          move(-charged, 'earned', 'adquisicion')
+        } else {
+          spend(charged, 'adquisicion')
+        }
         db.unlocked.add(p.id)
         p.unlocks++
       }
@@ -406,6 +511,110 @@ export async function mockCall(action: string, d: Record<string, unknown>): Prom
       const i = ramoFiles.findIndex((f) => f.id === d.id)
       if (i >= 0) ramoFiles.splice(i, 1)
       return { ok: true }
+    }
+    // ---------- Brop ----------
+    case 'bropStatus':
+      if (!bropState.unlocked && (db.wallet.promo + db.wallet.earned >= 500 || bropPayload().approved > 0)) bropState.unlocked = true
+      return bropPayload()
+    case 'bropStart': {
+      if (!bropState.unlocked) throw new SocialError('BROP_BLOQUEADO')
+      const seed = 100000 + (++seq) * 7919
+      bropState.active = { id: `mock-${seq}`, seed, started: Date.now() }
+      return { session: bropState.active.id, seed, physics_version: 1, started_at: new Date().toISOString() }
+    }
+    case 'bropFinish': {
+      if (!bropState.active) throw new SocialError('PARTIDA_YA_CERRADA')
+      const active = bropState.active
+      bropState.active = null
+      const inputs = (Array.isArray(d.inputs) ? d.inputs : []) as BropInput[]
+      const score = Number(d.score ?? 0)
+      const duration = Number(d.duration ?? 0)
+      const v = validateRun(active.seed, inputs, score, duration)
+      let reward = 0
+      if (v.ok) {
+        reward = bropReward(v.replay.score)
+        if (reward > 0) move(reward, 'earned', 'brop')
+        bropState.best = Math.max(bropState.best, v.replay.score)
+        bropState.month_best = Math.max(bropState.month_best, v.replay.score)
+      }
+      return { verified: v.ok, reason: v.reason, score, reward, best: bropState.best, month_best: bropState.month_best, season: bropState.season }
+    }
+    case 'bropRanking': {
+      const category = ['global', 'local', 'university'].includes(String(d.category)) ? String(d.category) : 'global'
+      const rows = rankingPeople()
+        .filter((r) => r.uid === ME || r.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .map((r, i) => {
+          const p = person(r.uid)
+          return {
+            rank: i + 1,
+            uid: r.uid,
+            score: r.score,
+            handle: p.handle,
+            nombre: p.nombre,
+            avatar: p.avatar,
+            color: p.color,
+            marco: null,
+            photo_path: null,
+            pais: 'cl',
+            universidad: p.universidad,
+            is_me: r.uid === ME,
+          }
+        })
+      const mine = rows.find((r) => r.is_me)
+      return { season: bropState.season, category, rows, me: mine ? { rank: mine.rank, score: mine.score } : null }
+    }
+    // ---------- personalización ----------
+    case 'personalizationStatus':
+      return personalizationPayload()
+    case 'photoUploadUrl':
+      // En desarrollo no hay almacenamiento: la foto "subida" usa un avatar local.
+      return { url: 'mock://upload', path: `avatars/${ME}/${++seq}.jpg`, publicUrl: '/perfilfocus.png' }
+    case 'personalizationBuy': {
+      const kind = String(d.kind)
+      let charged = 0
+      if (kind === 'frame') {
+        if (!unlocks.frame) {
+          spend(PRICES.frame, 'personalizacion')
+          unlocks.frame = true
+          charged = PRICES.frame
+        }
+        unlocks.marco = (d.detail as string) || null
+      } else if (kind === 'banner') {
+        if (!unlocks.banner) {
+          spend(PRICES.banner, 'personalizacion')
+          unlocks.banner = true
+          charged = PRICES.banner
+        }
+        unlocks.banner_style = (d.detail as string) || null
+      } else if (kind === 'stickers') {
+        if (!unlocks.stickers) {
+          spend(PRICES.stickers, 'personalizacion')
+          unlocks.stickers = true
+          charged = PRICES.stickers
+        }
+      } else if (kind === 'photo') {
+        if (!unlocks.photo) {
+          spend(PRICES.photo, 'personalizacion')
+          unlocks.photo = true
+          charged = PRICES.photo
+        } else {
+          spend(PRICES.photo_change, 'personalizacion')
+          charged = PRICES.photo_change
+        }
+        unlocks.photo_path = String(d.detail)
+      } else if (kind === 'photo_reset') {
+        unlocks.photo_path = null
+      } else {
+        throw new SocialError('DATO_INVALIDO')
+      }
+      // El perfil guardado refleja los desbloqueos, como en el servidor real.
+      db.me.marco = unlocks.marco
+      db.me.banner = unlocks.banner_style
+      db.me.photo_path = unlocks.photo_path
+      db.me.photo_unlocked = unlocks.photo
+      db.me.stickers_unlocked = unlocks.stickers
+      return { charged, status: personalizationPayload() }
     }
   }
   throw new SocialError('ACCION')
