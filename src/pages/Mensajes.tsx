@@ -194,18 +194,21 @@ function Inbox({ startWith }: { startWith?: string }) {
   )
 }
 
-function Conversation({
+export function Conversation({
   id,
   me,
   fallback,
   onBack,
   onActivity,
+  alwaysBack = false,
 }: {
   id: string
   me: string
   fallback: PublicProfile | null
   onBack: () => void
   onActivity: () => void
+  /** En un panel chico (el de Campus) el volver se ve también en PC. */
+  alwaysBack?: boolean
 }) {
   const [msgs, setMsgs] = useState<Message[] | null>(null)
   const [offers, setOffers] = useState<Record<string, Offer>>({})
@@ -270,7 +273,11 @@ function Conversation({
   return (
     <>
       <div className="flex items-center gap-3 border-b border-ink/[0.06] px-4 py-3">
-        <button onClick={onBack} aria-label="Volver" className="flex h-9 w-9 items-center justify-center rounded-full text-ink/60 hover:bg-ink/[0.05] lg:hidden">
+        <button
+          onClick={onBack}
+          aria-label="Volver"
+          className={`flex h-9 w-9 items-center justify-center rounded-full text-ink/60 hover:bg-ink/[0.05] ${alwaysBack ? '' : 'lg:hidden'}`}
+        >
           <ChevronLeft className="h-5 w-5" />
         </button>
         {other && <Avatar p={other} size={40} />}

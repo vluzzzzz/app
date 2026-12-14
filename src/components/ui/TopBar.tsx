@@ -4,7 +4,9 @@ import type { Route } from '../../App'
 import type { Task } from '../../lib/types'
 import { useAppStore } from '../../store/useAppStore'
 import { useSettingsStore } from '../../store/useSettingsStore'
-import { useSocial } from '../../features/social/store'
+import { spendable, useSocial } from '../../features/social/store'
+import { Avatar } from '../../features/social/ui'
+import { CAMPUS_TABS } from '../../pages/Campus'
 import { call, type CampusNotice } from '../../lib/social'
 import { settingsSection } from '../../features/settings/catalog'
 import { accentRgb } from '../../lib/accents'
@@ -322,9 +324,37 @@ export function TopBar({ route, navigate }: { route: Route; navigate: (r: Route)
 
   const chatTitle = currentChatTitle || (chat.length ? (chat.find((m) => m.role === 'user')?.text.slice(0, 48) ?? null) : null)
   const crumbs = crumbsOf(route, { subjects, chatTitle })
+  // En Campus la barra es su encabezado: nombre, sus tres secciones al centro y
+  // los accesos (búsqueda, avisos, saldo y perfil) a la derecha.
+  const campusTab = route.name === 'campus' ? (route.tab ?? 'inicio') : null
+  const wallet = useSocial((s) => s.wallet)
+  const socialProfile = useSocial((s) => s.profile)
 
   return (
     <header className="relative z-40 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-ink/[0.06] px-6">
+      {campusTab ? (
+        <>
+          <p className="text-[18px] font-semibold tracking-[-0.01em] text-ink">Campus</p>
+          <nav aria-label="Secciones de Campus" className="absolute inset-y-0 left-1/2 flex -translate-x-1/2 items-stretch gap-2">
+            {CAMPUS_TABS.map(({ id, label, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => navigate({ name: 'campus', tab: id })}
+                aria-label={label}
+                title={label}
+                aria-current={campusTab === id ? 'page' : undefined}
+                className={`relative flex w-20 items-center justify-center transition-colors ${campusTab === id ? 'text-ink' : 'text-ink/40 hover:text-ink/70'}`}
+              >
+                <Icon className="h-[23px] w-[23px]" />
+                {campusTab === id && (
+                  <motion.span layoutId="campus-topbar-tab" transition={SPRING.soft} className="absolute inset-x-3 -bottom-px h-[2px] rounded-full bg-ink" />
+                )}
+              </button>
+            ))}
+          </nav>
+        </>
+      ) : (
       <nav aria-label="Ruta" className="flex min-w-0 items-center gap-1.5 text-[13.5px]">
         {crumbs.map((c, i) => {
           const last = i === crumbs.length - 1
@@ -350,6 +380,7 @@ export function TopBar({ route, navigate }: { route: Route; navigate: (r: Route)
           )
         })}
       </nav>
+      )}
 
       <div className="flex items-center gap-3">
         <div className="relative">
@@ -363,6 +394,24 @@ export function TopBar({ route, navigate }: { route: Route; navigate: (r: Route)
                 <span className="absolute right-[7px] top-[7px] h-2 w-2 rounded-full bg-rose-500 ring-2 ring-[rgb(var(--surface))]" />
               )}
             </IconButton>
+            {campusTab && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => navigate({ name: 'brods' })}
+                  title="Tu billetera"
+                  className="ml-1 flex h-9 items-center gap-1.5 rounded-full px-2.5 text-[15px] font-semibold tabular-nums text-ink transition-colors hover:bg-ink/[0.05]"
+                >
+                  <CoinIcon className="h-[18px] w-[18px]" />
+                  {spendable(wallet)}
+                </button>
+                {socialProfile?.handle && (
+                  <button type="button" onClick={() => navigate({ name: 'profile' })} aria-label="Tu perfil" title="Tu perfil" className="ml-1 rounded-full">
+                    <Avatar p={socialProfile} size={32} />
+                  </button>
+                )}
+              </>
+            )}
           </div>
 
           <Popover open={panel === 'search'} onClose={close}>

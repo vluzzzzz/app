@@ -9,11 +9,15 @@ const C = 'Ingeniería Civil en Computación e Informática'
 const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
 
 const people: PublicProfile[] = [
-  { uid: 'u1', handle: 'cami.rojas', nombre: 'Camila Rojas', universidad: U, carrera: C, semestre: 6, color: 'violet', avatar: null, bio: 'Ayudante de Cálculo II' },
-  { uid: 'u2', handle: 'matias_v', nombre: 'Matías Vega', universidad: U, carrera: C, semestre: 4, color: 'blue', avatar: null, bio: null },
-  { uid: 'u3', handle: 'fer.soto', nombre: 'Fernanda Soto', universidad: U, carrera: C, semestre: 8, color: 'green', avatar: null, bio: 'Tengo pautas de casi todo' },
-  { uid: 'u4', handle: 'nico.p', nombre: 'Nicolás Pérez', universidad: U, carrera: 'Ingeniería Civil Industrial', semestre: 3, color: 'orange', avatar: null, bio: null },
-  { uid: 'u5', handle: 'javi.m', nombre: 'Javiera Muñoz', universidad: U, carrera: C, semestre: 2, color: 'red', avatar: null, bio: null },
+  { uid: 'u1', handle: 'cami.rojas', nombre: 'Camila Rojas', universidad: U, carrera: C, semestre: 6, color: 'violet', avatar: 'study', bio: 'Ayudante de Cálculo II' },
+  { uid: 'u2', handle: 'matias_v', nombre: 'Matías Vega', universidad: U, carrera: C, semestre: 4, color: 'blue', avatar: 'sleep', bio: null },
+  { uid: 'u3', handle: 'fer.soto', nombre: 'Fernanda Soto', universidad: U, carrera: C, semestre: 8, color: 'green', avatar: 'focus', bio: 'Tengo pautas de casi todo' },
+  { uid: 'u4', handle: 'nico.p', nombre: 'Nicolás Pérez', universidad: U, carrera: 'Ingeniería Civil Industrial', semestre: 3, color: 'orange', avatar: 'happy', bio: null },
+  { uid: 'u5', handle: 'javi.m', nombre: 'Javiera Muñoz', universidad: U, carrera: C, semestre: 2, color: 'red', avatar: 'angry', bio: null },
+  { uid: 'u6', handle: 'facu', nombre: 'Facundo Ríos', universidad: U, carrera: C, semestre: 5, color: 'gray', avatar: 'happy', bio: null },
+  { uid: 'u7', handle: 'lucia.t', nombre: 'Lucía Torres', universidad: U, carrera: C, semestre: 4, color: 'violet', avatar: 'focus', bio: null },
+  { uid: 'u8', handle: 'seba.c', nombre: 'Sebastián Castro', universidad: U, carrera: C, semestre: 5, color: 'blue', avatar: 'study', bio: null },
+  { uid: 'u9', handle: 'vale.r', nombre: 'Valentina Reyes', universidad: U, carrera: C, semestre: 6, color: 'green', avatar: 'sleep', bio: null },
 ]
 
 // Para las capturas: con localStorage social.seed='1' arranca con el perfil ya hecho.
@@ -50,14 +54,27 @@ const db = {
     { id: 1, kind: 'adquisicion', ref: '2', title: '3 bros adquirieron tu documento', body: 'Certamen 1 con pauta', delta: 9, count: 3, read: false, updated_at: ago(30) },
   ],
   posts: [
-    { id: 3, author: 'u1', ramo: 'Cálculo II', body: 'Mañana hago repaso del control 3 en la sala C-201 a las 18:00. Traigan dudas de integrales impropias.', likes: 12, replies: 2, created_at: ago(40) },
-    { id: 2, author: 'u2', ramo: 'Algoritmos', body: '¿Alguien tiene la pauta del certamen 1 del semestre pasado? Pago en brods.', likes: 4, replies: 1, created_at: ago(180) },
-    { id: 1, author: 'u3', ramo: null, body: 'Para los de primero: la biblioteca abre hasta las 22:00 en semana de pruebas.', likes: 21, replies: 0, created_at: ago(1500) },
-  ] as { id: number; author: string; ramo: string | null; body: string; likes: number; replies: number; created_at: string }[],
+    { id: 6, author: 'u6', ramo: 'Cálculo II', body: 'Les dejo la pauta de la prueba 2 de cálculo del año pasado. Está completa, con todas las preguntas.', likes: 12, replies: 4, created_at: ago(120), doc: 11 },
+    { id: 5, author: 'u7', ramo: 'Física', body: '¿Alguien tiene la pauta del último control de Física?', likes: 3, replies: 2, created_at: ago(180), doc: null },
+    { id: 4, author: 'u3', ramo: 'Física', body: 'Junté las evaluaciones de cinemática de 2023 a 2025 en un solo PDF. Sirve mucho para practicar.', likes: 27, replies: 3, created_at: ago(400), doc: 12 },
+    { id: 3, author: 'u1', ramo: 'Cálculo II', body: 'Mañana hago repaso del control 3 en la sala C-201 a las 18:00. Traigan dudas de integrales impropias.', likes: 12, replies: 2, created_at: ago(700), doc: null },
+    { id: 2, author: 'u8', ramo: 'Cálculo II', body: 'Subí la pauta del control 2 por si a alguien le sirve antes de la prueba.', likes: 8, replies: 1, created_at: ago(1300), doc: 13 },
+    { id: 1, author: 'u2', ramo: 'Algoritmos', body: '¿Alguien tiene la pauta del certamen 1 del semestre pasado? Pago en brods.', likes: 4, replies: 1, created_at: ago(2000), doc: null },
+  ] as { id: number; author: string; ramo: string | null; body: string; likes: number; replies: number; created_at: string; doc: number | null }[],
   replies: [
-    { id: 10, parent: 3, author: 'u5', body: 'Voy! gracias', created_at: ago(30) },
-    { id: 11, parent: 3, author: 'u2', body: '¿Se puede llegar más tarde?', created_at: ago(20) },
-    { id: 12, parent: 2, author: 'u3', body: 'Yo la tengo, te escribo por inbox.', created_at: ago(120) },
+    { id: 20, parent: 6, author: 'u9', body: 'Gracias facu, justo la necesitaba', created_at: ago(110) },
+    { id: 21, parent: 6, author: 'u8', body: '¿Trae la pregunta 3 resuelta?', created_at: ago(100) },
+    { id: 22, parent: 6, author: 'u6', body: 'Sí, todas.', created_at: ago(95) },
+    { id: 23, parent: 6, author: 'u5', body: 'Crack', created_at: ago(60) },
+    { id: 24, parent: 5, author: 'u3', body: 'Yo la subí hace poco, búscala en Material.', created_at: ago(170) },
+    { id: 25, parent: 5, author: 'u7', body: 'La encontré, gracias!', created_at: ago(160) },
+    { id: 26, parent: 4, author: 'u2', body: 'Esto es oro', created_at: ago(380) },
+    { id: 27, parent: 4, author: 'u1', body: 'La de 2024 sale casi igual en la prueba', created_at: ago(350) },
+    { id: 28, parent: 4, author: 'u9', body: 'Gracias Fer', created_at: ago(300) },
+    { id: 10, parent: 3, author: 'u5', body: 'Voy! gracias', created_at: ago(650) },
+    { id: 11, parent: 3, author: 'u2', body: '¿Se puede llegar más tarde?', created_at: ago(600) },
+    { id: 29, parent: 2, author: 'u7', body: 'Te pasaste', created_at: ago(1200) },
+    { id: 12, parent: 1, author: 'u3', body: 'Yo la tengo, te escribo por inbox.', created_at: ago(1900) },
   ],
   likes: new Set<number>(),
   pautas: [
@@ -65,17 +82,26 @@ const db = {
     { id: 2, owner: 'u1', ramo: 'Cálculo II', titulo: 'Certamen 1 con pauta', tipo: 'prueba', anio: 2025, file_size: 1_400_000, mime: 'application/pdf', unlocks: 31, created_at: ago(9000) },
     { id: 3, owner: 'u3', ramo: 'Algoritmos y Estructura de Datos', titulo: 'Examen 2024', tipo: 'examen', anio: 2024, file_size: 640_000, mime: 'application/pdf', unlocks: 9, created_at: ago(20000) },
     { id: 4, owner: 'u2', ramo: 'Física', titulo: 'Taller 2 cinemática', tipo: 'taller', anio: 2025, file_size: 300_000, mime: 'image/jpeg', unlocks: 3, created_at: ago(700) },
-  ] as { id: number; owner: string; ramo: string; titulo: string; tipo: string; anio: number | null; file_size: number; mime: string; unlocks: number; created_at: string }[],
+    { id: 11, owner: 'u6', ramo: 'Cálculo II', titulo: 'Prueba 2 — 2025', tipo: 'prueba', anio: 2025, file_size: 1_006_763, mime: 'application/pdf', unlocks: 14, created_at: ago(120), file: 'Pauta prueba 2.pdf' },
+    { id: 12, owner: 'u3', ramo: 'Física', titulo: 'Evaluaciones de cinemática 2023–2025', tipo: 'examen', anio: 2025, file_size: 383_936, mime: 'application/pdf', unlocks: 22, created_at: ago(400), file: 'Evaluacion Cinematica 2023-2025.pdf' },
+    { id: 13, owner: 'u8', ramo: 'Cálculo II', titulo: 'Pauta del control 2', tipo: 'control', anio: 2026, file_size: 1_411_233, mime: 'application/pdf', unlocks: 6, created_at: ago(1300), file: 'Pauta del control 2.pdf' },
+  ] as { id: number; owner: string; ramo: string; titulo: string; tipo: string; anio: number | null; file_size: number; mime: string; unlocks: number; created_at: string; file?: string }[],
   unlocked: new Set<number>(),
   threads: [
     { id: 't1', other: 'u3', read: false },
     { id: 't2', other: 'u1', read: true },
+    { id: 't3', other: 'u6', read: false },
+    { id: 't4', other: 'u9', read: true },
   ] as { id: string; other: string; read: boolean }[],
   messages: [
     { id: 1, conv: 't1', sender: ME, body: 'Hola! ¿Tienes la pauta del certamen 1 de Algoritmos?', offer_id: null, created_at: ago(200) },
     { id: 2, conv: 't1', sender: 'u3', body: 'Sí, te la paso. Son 10 brods.', offer_id: null, created_at: ago(150) },
     { id: 3, conv: 't1', sender: 'u3', body: null, offer_id: 'o1', created_at: ago(149) },
     { id: 4, conv: 't2', sender: 'u1', body: 'Te veo en el repaso de mañana', offer_id: null, created_at: ago(1400) },
+    { id: 5, conv: 't3', sender: ME, body: '¿La prueba 2 trae la pregunta de coordenadas polares?', offer_id: null, created_at: ago(90) },
+    { id: 6, conv: 't3', sender: 'u6', body: 'Sí, es la primera. Está resuelta paso a paso.', offer_id: null, created_at: ago(70) },
+    { id: 7, conv: 't4', sender: 'u9', body: '¿Vamos a estudiar física el jueves?', offer_id: null, created_at: ago(900) },
+    { id: 8, conv: 't4', sender: ME, body: 'Dale, en la biblioteca a las 15:00', offer_id: null, created_at: ago(880) },
   ] as { id: number; conv: string; sender: string; body: string | null; offer_id: string | null; created_at: string }[],
   offers: [
     { id: 'o1', conv: 't1', seller: 'u3', buyer: null, file_name: 'Certamen1-Algoritmos-pauta.pdf', file_size: 950_000, price: 10, status: 'open', paid_at: null, created_at: ago(149) },
@@ -99,6 +125,59 @@ const pendingSizes = new Map<string, { size: number; mime: string }>()
 
 const ECONOMY = { welcome: 50, reward_doc: 10, reward_eval: 15, price_doc: 10, price_eval: 15, commission_pct: 20, hold_hours: 72, eval_tipos: ['prueba', 'examen', 'control'] }
 const priceFor = (tipo: string) => (ECONOMY.eval_tipos.includes(tipo) ? ECONOMY.price_eval : ECONOMY.price_doc)
+
+const devUrl = (file: string) => `/__dev/datos/${encodeURIComponent(file)}`
+const previews = new Map<string, Promise<{ preview: string | null; pages: number | null }>>()
+function devPreview(file: string) {
+  let p = previews.get(file)
+  if (!p) {
+    p = (async () => {
+      try {
+        const { pdfjs } = await import('../features/workspace/pdf')
+        const lib = await pdfjs()
+        const doc = await lib.getDocument({ url: devUrl(file), isEvalSupported: false }).promise
+        const page = await doc.getPage(1)
+        const base = page.getViewport({ scale: 1 })
+        const vp = page.getViewport({ scale: 480 / base.width })
+        const full = document.createElement('canvas')
+        full.width = Math.round(vp.width)
+        full.height = Math.round(vp.height)
+        const ctx = full.getContext('2d')!
+        ctx.fillStyle = '#fff'
+        ctx.fillRect(0, 0, full.width, full.height)
+        await page.render({ canvasContext: ctx, viewport: vp }).promise
+        // Solo el encabezado y la primera pregunta (~40 % de arriba).
+        const crop = document.createElement('canvas')
+        crop.width = full.width
+        crop.height = Math.round(full.height * 0.4)
+        crop.getContext('2d')!.drawImage(full, 0, 0)
+        return { preview: crop.toDataURL('image/jpeg', 0.8), pages: doc.numPages }
+      } catch {
+        return { preview: null, pages: null }
+      }
+    })()
+    previews.set(file, p)
+  }
+  return p
+}
+
+async function docOf(id: number | null) {
+  const x = id ? db.pautas.find((p) => p.id === id) : null
+  if (!x) return null
+  const extra = x.file ? await devPreview(x.file) : { preview: null, pages: null }
+  return {
+    id: x.id,
+    titulo: x.titulo,
+    ramo: x.ramo,
+    tipo: x.tipo,
+    anio: x.anio,
+    pages: extra.pages,
+    universidad: U,
+    price: priceFor(x.tipo),
+    unlocked: x.owner === ME || db.unlocked.has(x.id),
+    preview: extra.preview,
+  }
+}
 
 const person = (uid: string): PublicProfile => (uid === ME ? db.me : people.find((p) => p.uid === uid) ?? people[0])
 const wait = () => new Promise((r) => setTimeout(r, 180))
@@ -226,15 +305,18 @@ export async function mockCall(action: string, d: Record<string, unknown>): Prom
     case 'wall': {
       needProfile()
       return {
-        posts: db.posts
-          .filter((p) => !d.ramo || (p.ramo ?? '').toLowerCase().includes(String(d.ramo).toLowerCase()))
-          .map((p) => ({ ...p, author: person(p.author), liked: db.likes.has(p.id) })),
+        posts: await Promise.all(
+          db.posts
+            .filter((p) => !d.ramo || (p.ramo ?? '').toLowerCase().includes(String(d.ramo).toLowerCase()))
+            .filter((p) => d.scope !== 'carrera' || person(p.author).carrera === db.me.carrera)
+            .map(async (p) => ({ ...p, author: person(p.author), liked: db.likes.has(p.id), doc: await docOf(p.doc) })),
+        ),
         scope: { universidad: db.me.universidad, carrera: db.me.carrera },
       }
     }
     case 'post':
       needProfile()
-      db.posts.unshift({ id: ++seq, author: ME, ramo: (d.ramo as string) || null, body: String(d.body), likes: 0, replies: 0, created_at: new Date().toISOString() })
+      db.posts.unshift({ id: ++seq, author: ME, ramo: (d.ramo as string) || null, body: String(d.body), likes: 0, replies: 0, created_at: new Date().toISOString(), doc: null })
       return { id: seq }
     case 'replies':
       return { replies: db.replies.filter((r) => r.parent === d.post).map((r) => ({ ...r, author: person(r.author) })) }
@@ -282,7 +364,7 @@ export async function mockCall(action: string, d: Record<string, unknown>): Prom
         db.unlocked.add(p.id)
         p.unlocks++
       }
-      return { charged, url: 'about:blank' }
+      return { charged, url: p.file ? devUrl(p.file) : 'about:blank' }
     }
     case 'files': {
       const counts: Record<string, number> = {}

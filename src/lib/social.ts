@@ -68,6 +68,22 @@ export type Post = {
   replies: number
   liked: boolean
   created_at: string
+  /** Documento de Material adjunto a la publicación. */
+  doc?: PostDoc | null
+}
+/** Documento adjunto: solo su ficha y su vista previa protegida, nunca el PDF. */
+export type PostDoc = {
+  id: number
+  titulo: string
+  ramo: string
+  tipo: string
+  anio: number | null
+  pages: number | null
+  universidad: string
+  price: number
+  unlocked: boolean
+  /** Imagen con la parte visible del documento (encabezado y primera pregunta). */
+  preview: string | null
 }
 export type Reply = { id: number; author: PublicProfile; body: string; created_at: string }
 export type PautaTipo = 'control' | 'prueba' | 'examen' | 'taller' | 'apunte' | 'otro'

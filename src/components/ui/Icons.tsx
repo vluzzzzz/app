@@ -544,3 +544,8 @@ export const DatabaseIcon = strokeIcon(['M4 6.5c0-1.4 3.6-2.5 8-2.5s8 1.1 8 2.5-
 export const SparklesIcon = strokeIcon(['M12 3.5 13.6 9 19 10.5 13.6 12 12 17.5 10.4 12 5 10.5 10.4 9z', 'M18.5 14.5 19.3 17l2.5.8-2.5.8-.8 2.5-.8-2.5-2.5-.8 2.5-.8z'], 1.7)
 export const ShieldIcon = strokeIcon(['M12 3.5 19 6v6c0 4.4-3 7.5-7 9-4-1.5-7-4.6-7-9V6z', 'M9.5 12l1.8 1.8 3.4-3.6'], 1.8)
 export const ShieldPlainIcon = strokeIcon(['M12 3.5 19 6v6c0 4.4-3 7.5-7 9-4-1.5-7-4.6-7-9V6z'], 1.8)
+
+/* ---- Campus ---- */
+export const LibraryIcon = strokeIcon(['M4.5 4.5h3.5v15H4.5z', 'M10 4.5h3.5v15H10z', 'm15.6 5.3 3.3-.9 3.1 14.6-3.3.8z'], 1.8)
+export const HeartIcon = strokeIcon(['M12 20.2s-7.6-4.6-9-9.6C2 7 4.3 4.3 7.2 4.3c2 0 3.5 1.1 4.8 2.9 1.3-1.8 2.8-2.9 4.8-2.9 2.9 0 5.2 2.7 4.2 6.3-1.4 5-9 9.6-9 9.6z'], 1.8)
+export const BookmarkIcon = strokeIcon(['M6.5 4.5h11a1 1 0 0 1 1 1v14.6l-6.5-4.4-6.5 4.4V5.5a1 1 0 0 1 1-1z'], 1.8)

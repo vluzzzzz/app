@@ -273,7 +273,8 @@ export function suggestedSemester(p: MyProfile | null): number | null {
   return expected
 }
 
-function SemesterBanner() {
+/** `flat`: sin tarjeta, como una fila más sobre el fondo (Campus). */
+export function SemesterBanner({ flat = false }: { flat?: boolean }) {
   const profile = useSocial((s) => s.profile)
   const setProfile = useSocial((s) => s.setProfile)
   const next = suggestedSemester(profile)
@@ -289,11 +290,11 @@ function SemesterBanner() {
     }
     setBusy(false)
   }
-  return (
-    <Panel className="mb-4 flex flex-col gap-4 p-5 sm:flex-row sm:items-center">
+  const body = (
+    <>
       <div className="min-w-0 flex-1">
-        <p className="text-[16px] font-semibold text-ink">¿Ya vas en {next}° semestre?</p>
-        <p className="text-[14px] text-ink/50">Según tu fecha de ingreso, ya empezó un semestre nuevo.</p>
+        <p className={`font-semibold text-ink ${flat ? 'text-[14.5px]' : 'text-[16px]'}`}>¿Ya vas en {next}° semestre?</p>
+        <p className={`text-ink/50 ${flat ? 'text-[13px]' : 'text-[14px]'}`}>Según tu fecha de ingreso, ya empezó un semestre nuevo.</p>
       </div>
       <div className="flex shrink-0 items-center gap-2">
         <GhostButton onClick={() => !busy && answer(false)}>Todavía no</GhostButton>
@@ -301,8 +302,10 @@ function SemesterBanner() {
           Sí, actualizar
         </PrimaryButton>
       </div>
-    </Panel>
+    </>
   )
+  if (flat) return <div className="mb-6 flex flex-col gap-3 border-b border-ink/[0.08] pb-5 sm:flex-row sm:items-center">{body}</div>
+  return <Panel className="mb-4 flex flex-col gap-4 p-5 sm:flex-row sm:items-center">{body}</Panel>
 }
 
 /**
@@ -310,7 +313,7 @@ function SemesterBanner() {
  * está activada, o si falta el perfil (@, universidad, carrera), muestra eso en
  * vez de la página.
  */
-export function CommunityGate({ children }: { children: ReactNode }) {
+export function CommunityGate({ children, banner = true }: { children: ReactNode; banner?: boolean }) {
   const status = useSocial((s) => s.status)
   const code = useSocial((s) => s.errorCode)
   const profile = useSocial((s) => s.profile)
@@ -349,7 +352,7 @@ export function CommunityGate({ children }: { children: ReactNode }) {
   if (!hasCommunityProfile(profile)) return <ProfileSetup intro />
   return (
     <>
-      <SemesterBanner />
+      {banner && <SemesterBanner />}
       {children}
     </>
   )

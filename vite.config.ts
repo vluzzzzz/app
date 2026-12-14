@@ -2,11 +2,37 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import { existsSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import type { Plugin } from 'vite'
+
+/**
+ * Solo en desarrollo (`vite` / `npm run dev`): sirve los PDF de prueba de la
+ * carpeta local "datos temporales" en /__dev/datos/<archivo>. Esa carpeta no se
+ * sube a git y este plugin no corre en el build, así que en producción no existe.
+ */
+function devTestData(): Plugin {
+  const dir = resolve(__dirname, 'datos temporales')
+  return {
+    name: 'brody-dev-test-data',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/__dev/datos/', (req, res, next) => {
+        const name = decodeURIComponent((req.url ?? '').replace(/^\/+/, '').split('?')[0])
+        const file = join(dir, name)
+        if (!name || name.includes('..') || !file.startsWith(dir) || !existsSync(file)) return next()
+        res.setHeader('Content-Type', 'application/pdf')
+        res.end(readFileSync(file))
+      })
+    },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     react(),
+    devTestData(),
     VitePWA({
       registerType: 'autoUpdate',
       // Registramos el SW desde main.tsx con el módulo virtual (recarga sola al

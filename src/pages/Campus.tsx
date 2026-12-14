@@ -3,132 +3,126 @@ import { motion } from 'framer-motion'
 import type { Route } from '../App'
 import { call, type PublicProfile } from '../lib/social'
 import { SPRING } from '../lib/motion'
-import { CoinIcon, MessageIcon, PlusIcon, SearchIcon, UploadIcon } from '../components/ui/Icons'
+import { CoinIcon, HomeIcon, LibraryIcon, MessageIcon, SearchIcon, UploadIcon, UsersIcon } from '../components/ui/Icons'
 import { attempt, spendable, useSocial } from '../features/social/store'
-import { Avatar, CommunityGate, EmptyNote, GhostButton, INPUT, displayName, semLabel } from '../features/social/ui'
-import { Feed } from './Muro'
+import { Avatar, CommunityGate, EmptyNote, GhostButton, INPUT, SemesterBanner, displayName, semLabel } from '../features/social/ui'
 import { Library } from './Pautas'
+import { CampusFeed, CampusSide } from '../features/campus/Feed'
+import { MessagesDock } from '../features/campus/MessagesDock'
 
 export type CampusTab = 'inicio' | 'material' | 'estudiantes'
 
-const TABS: { id: CampusTab; label: string }[] = [
-  { id: 'inicio', label: 'Inicio' },
-  { id: 'material', label: 'Material' },
-  { id: 'estudiantes', label: 'Estudiantes' },
+export const CAMPUS_TABS: { id: CampusTab; label: string; Icon: (p: { className?: string }) => JSX.Element }[] = [
+  { id: 'inicio', label: 'Inicio', Icon: HomeIcon },
+  { id: 'material', label: 'Material', Icon: LibraryIcon },
+  { id: 'estudiantes', label: 'Estudiantes', Icon: UsersIcon },
 ]
 
 /**
- * Campus: el espacio de la comunidad. Junta lo que antes eran el Muro, Pautas
- * y la búsqueda de compañeros bajo una sola sección con pestañas; mensajes y
- * billetera quedan a mano arriba a la derecha.
+ * Campus: el espacio de la comunidad (Inicio, Material, Estudiantes). En PC el
+ * encabezado vive en la barra de arriba (TopBar) y el feed va centrado, con tu
+ * perfil y tus compañeros en una columna a la derecha. En el celular hay un
+ * encabezado compacto propio.
  */
 export function Campus({ navigate, tab = 'inicio' }: { navigate: (r: Route) => void; tab?: CampusTab }) {
   const profile = useSocial((s) => s.profile)
-  const wallet = useSocial((s) => s.wallet)
-  const unread = useSocial((s) => s.unread)
   const [uploadOpen, setUploadOpen] = useState(false)
-  const go = (t: CampusTab) => navigate({ name: 'campus', tab: t })
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-[1280px] px-4 pb-28 pt-5 lg:px-8 lg:pb-14 lg:pt-8 xl:px-10">
-        <header className="flex items-end justify-between gap-4">
-          <div className="min-w-0">
-            <h1 className="text-[32px] font-bold leading-[1.05] tracking-[-0.035em] text-ink lg:text-[40px]">Campus</h1>
-            <p className="mt-1.5 text-[15px] font-medium text-ink/45">
-              {profile?.universidad ? `Tu comunidad académica de ${profile.universidad}` : 'Tu comunidad académica'}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => navigate({ name: 'mensajes' })}
-              aria-label="Mensajes"
-              title="Mensajes"
-              className="relative flex h-10 w-10 items-center justify-center rounded-full text-ink/65 transition-colors hover:bg-ink/[0.05] hover:text-ink"
-            >
-              <MessageIcon className="h-[20px] w-[20px]" />
-              {unread > 0 && (
-                <span className="absolute right-1 top-1 min-w-[17px] rounded-full bg-sky-500 px-1 text-center text-[10.5px] font-semibold leading-[17px] text-white">
-                  {unread > 9 ? '9+' : unread}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate({ name: 'brods' })}
-              title="Tu billetera"
-              className="flex h-10 items-center gap-1.5 rounded-full px-3 text-[15px] font-semibold tabular-nums text-ink transition-colors hover:bg-ink/[0.05]"
-            >
-              <CoinIcon className="h-[18px] w-[18px]" />
-              {spendable(wallet)}
-            </button>
-            {profile?.handle && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => navigate({ name: 'profile' })}
-                  aria-label="Tu perfil"
-                  title="Tu perfil"
-                  className="ml-0.5 rounded-full outline-none ring-offset-2 focus-visible:ring-2 focus-visible:ring-ink/30"
-                >
-                  <Avatar p={profile} size={34} />
-                </button>
-                {tab === 'material' && (
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.96 }}
-                    transition={SPRING.press}
-                    onClick={() => setUploadOpen(true)}
-                    className="raised ml-2 hidden h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-[14px] font-semibold text-surface sm:flex"
-                  >
-                    <UploadIcon className="h-[18px] w-[18px]" /> Subir material
-                  </motion.button>
-                )}
-              </>
-            )}
-          </div>
-        </header>
+      <MobileHeader navigate={navigate} tab={tab} />
 
-        {/* Pestañas de Campus */}
-        <nav className="mt-6 flex gap-6 border-b border-ink/[0.08]" aria-label="Secciones de Campus">
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => go(t.id)}
-              aria-current={tab === t.id ? 'page' : undefined}
-              className={`relative pb-2.5 text-[15px] transition-colors ${tab === t.id ? 'font-semibold text-ink' : 'text-ink/50 hover:text-ink'}`}
-            >
-              {t.label}
-              {tab === t.id && (
-                <motion.span layoutId="campus-tab" transition={SPRING.soft} className="absolute inset-x-0 -bottom-px h-[2px] rounded-full bg-ink" />
-              )}
-            </button>
-          ))}
-        </nav>
-
-        <div className="mt-6">
-          <CommunityGate>
-            {tab === 'inicio' && <Feed navigate={navigate} />}
+      <CommunityGate banner={false}>
+        {tab === 'inicio' ? (
+          <div className="mx-auto flex w-full max-w-[1000px] justify-center gap-16 px-4 pb-28 pt-5 lg:px-8 lg:pt-8">
+            <div className="w-full min-w-0 max-w-[560px]">
+              <SemesterBanner flat />
+              <CampusFeed navigate={navigate} />
+            </div>
+            <aside className="hidden w-[260px] shrink-0 pt-1 xl:block">
+              <div className="sticky top-8">
+                <CampusSide navigate={navigate} />
+              </div>
+            </aside>
+          </div>
+        ) : (
+          <div className="mx-auto w-full max-w-[1120px] px-4 pb-28 pt-5 lg:px-8 lg:pt-8">
+            <SemesterBanner flat />
             {tab === 'material' && (
               <>
                 {profile?.handle && (
-                  <button
-                    type="button"
-                    onClick={() => setUploadOpen(true)}
-                    className="raised mb-4 flex h-11 w-full items-center justify-center gap-1.5 rounded-2xl bg-ink text-[15px] font-semibold text-surface sm:hidden"
-                  >
-                    <PlusIcon className="h-5 w-5" /> Subir material
-                  </button>
+                  <div className="mb-5 flex justify-end">
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.96 }}
+                      transition={SPRING.press}
+                      onClick={() => setUploadOpen(true)}
+                      className="flex h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-[14px] font-semibold text-surface"
+                    >
+                      <UploadIcon className="h-[18px] w-[18px]" /> Subir material
+                    </motion.button>
+                  </div>
                 )}
                 <Library uploadOpen={uploadOpen} setUploadOpen={setUploadOpen} navigate={navigate} />
               </>
             )}
             {tab === 'estudiantes' && <Students navigate={navigate} />}
-          </CommunityGate>
-        </div>
+          </div>
+        )}
+      </CommunityGate>
+
+      <MessagesDock navigate={navigate} />
+    </div>
+  )
+}
+
+/** Celular: Campus, sus tres secciones y los accesos (mensajes, saldo, perfil) en una sola fila. */
+function MobileHeader({ navigate, tab }: { navigate: (r: Route) => void; tab: CampusTab }) {
+  const profile = useSocial((s) => s.profile)
+  const wallet = useSocial((s) => s.wallet)
+  const unread = useSocial((s) => s.unread)
+  return (
+    <div className="sticky top-0 z-20 border-b border-ink/[0.08] bg-[rgb(var(--surface))]/95 backdrop-blur lg:hidden">
+      <div className="flex items-center gap-2 px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
+        <p className="flex-1 text-[20px] font-bold tracking-[-0.02em] text-ink">Campus</p>
+        <button
+          type="button"
+          onClick={() => navigate({ name: 'mensajes' })}
+          aria-label="Mensajes"
+          className="relative flex h-10 w-10 items-center justify-center rounded-full text-ink/70"
+        >
+          <MessageIcon className="h-[21px] w-[21px]" />
+          {unread > 0 && <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-sky-500 ring-2 ring-[rgb(var(--surface))]" />}
+        </button>
+        <button
+          type="button"
+          onClick={() => navigate({ name: 'brods' })}
+          className="flex h-10 items-center gap-1.5 rounded-full px-2 text-[15px] font-semibold tabular-nums text-ink"
+        >
+          <CoinIcon className="h-[18px] w-[18px]" />
+          {spendable(wallet)}
+        </button>
+        {profile?.handle && (
+          <button type="button" onClick={() => navigate({ name: 'profile' })} aria-label="Tu perfil" className="rounded-full">
+            <Avatar p={profile} size={32} />
+          </button>
+        )}
       </div>
+      <nav className="mt-1 flex" aria-label="Secciones de Campus">
+        {CAMPUS_TABS.map(({ id, label, Icon }) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => navigate({ name: 'campus', tab: id })}
+            aria-label={label}
+            aria-current={tab === id ? 'page' : undefined}
+            className={`relative flex h-11 flex-1 items-center justify-center transition-colors ${tab === id ? 'text-ink' : 'text-ink/40'}`}
+          >
+            <Icon className="h-[23px] w-[23px]" />
+            {tab === id && <motion.span layoutId="campus-tab-m" transition={SPRING.soft} className="absolute inset-x-6 -bottom-px h-[2px] rounded-full bg-ink" />}
+          </button>
+        ))}
+      </nav>
     </div>
   )
 }

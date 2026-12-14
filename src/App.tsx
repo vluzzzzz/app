@@ -336,7 +336,7 @@ export default function App() {
         {/* En el Inicio de PC ya está el chat: el panel y su botón solo van en las demás páginas. */}
         {isDesktop && (
           <ChatDock
-            open={chatOpen && route.name !== 'inicio' && route.name !== 'settings'}
+            open={chatOpen && route.name !== 'inicio' && route.name !== 'settings' && route.name !== 'campus'}
             onClose={() => setChatDock(false)}
             context={route.name === 'ramo' ? route.id : undefined}
           />
@@ -344,7 +344,7 @@ export default function App() {
 
         {/* Botón flotante de Brody (solo PC): el panel "crece" desde aquí.
             Se oculta mientras el panel está abierto para no taparlo. */}
-        {isDesktop && route.name !== 'inicio' && route.name !== 'settings' && (
+        {isDesktop && route.name !== 'inicio' && route.name !== 'settings' && route.name !== 'campus' && (
           <motion.button
             type="button"
             onClick={() => setChatDock(true)}
