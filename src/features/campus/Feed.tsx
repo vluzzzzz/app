@@ -6,7 +6,7 @@ import { SPRING } from '../../lib/motion'
 import { FloatingMenu, itemIn } from '../../components/ui/Floating'
 import {
   BookmarkIcon,
-  CoinIcon,
+  BrodIcon,
   DotsIcon,
   FileTextIcon,
   FlagIcon,
@@ -526,7 +526,7 @@ function DocAttachment({ doc, onChange }: { doc: PostDoc; onChange: (d: PostDoc)
             </p>
           ) : (
             <p className="mb-2 flex items-center gap-1.5 text-[15px] font-semibold tabular-nums text-ink">
-              <CoinIcon className="h-[18px] w-[18px]" /> {doc.price} Brods
+              <BrodIcon className="h-[18px] w-[18px]" /> {doc.price} Brods
             </p>
           )}
           <motion.button

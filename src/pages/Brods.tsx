@@ -5,7 +5,7 @@ import { MONTH_NAMES } from '../lib/schedule'
 import type { Route } from '../App'
 import { call, type LedgerItem, type Wallet } from '../lib/social'
 import { Chip, IconTile, Panel, PanelHeader } from '../components/ui/Panel'
-import { CoinIcon, FileTextIcon, LockIcon, MessageIcon, PencilIcon } from '../components/ui/Icons'
+import { BrodIcon, FileTextIcon, LockIcon, MessageIcon, PencilIcon } from '../components/ui/Icons'
 import { DEFAULT_ECONOMY, attempt, spendable, useSocial } from '../features/social/store'
 import { ProfileSetup } from '../features/social/ProfileSetup'
 import { Avatar, CommunityGate, EmptyNote, GhostButton, PageShell, displayName, semLabel } from '../features/social/ui'
@@ -97,12 +97,12 @@ function Content({ navigate }: { navigate: (r: Route) => void }) {
         </Panel>
 
         <Panel className="p-6">
-          <PanelHeader icon={<CoinIcon />} title="Cómo ganar y usar brods" />
+          <PanelHeader icon={<BrodIcon />} title="Cómo ganar y usar brods" />
           <ul className="mt-4 space-y-3">
             {[
               { icon: <FileTextIcon />, text: 'Publica un documento', v: `+${eco.reward_doc}`, go: 'pautas' as const },
               { icon: <FileTextIcon />, text: 'Publica una prueba o examen', v: `+${eco.reward_eval}`, go: 'pautas' as const },
-              { icon: <CoinIcon />, text: 'Alguien adquiere lo tuyo', v: `${eco.commission_pct}%`, go: 'pautas' as const },
+              { icon: <BrodIcon />, text: 'Alguien adquiere lo tuyo', v: `${eco.commission_pct}%`, go: 'pautas' as const },
               { icon: <LockIcon />, text: 'Adquiere un documento', v: `−${eco.price_doc} a −${eco.price_eval}`, go: 'pautas' as const },
               { icon: <MessageIcon />, text: 'Vende un archivo por Mensajes', v: 'Tú pones el precio', go: 'mensajes' as const },
             ].map((r) => (

@@ -3,7 +3,7 @@ import { motion } from 'framer-motion'
 import type { Route } from '../App'
 import { call, type PublicProfile } from '../lib/social'
 import { SPRING } from '../lib/motion'
-import { CoinIcon, HomeIcon, LibraryIcon, MessageIcon, SearchIcon, UploadIcon, UsersIcon } from '../components/ui/Icons'
+import { BrodIcon, HomeIcon, LibraryIcon, MessageIcon, SearchIcon, UploadIcon, UsersIcon } from '../components/ui/Icons'
 import { attempt, spendable, useSocial } from '../features/social/store'
 import { Avatar, CommunityGate, EmptyNote, GhostButton, INPUT, SemesterBanner, displayName, semLabel } from '../features/social/ui'
 import { Library } from './Pautas'
@@ -99,7 +99,7 @@ function MobileHeader({ navigate, tab }: { navigate: (r: Route) => void; tab: Ca
           onClick={() => navigate({ name: 'brods' })}
           className="flex h-10 items-center gap-1.5 rounded-full px-2 text-[15px] font-semibold tabular-nums text-ink"
         >
-          <CoinIcon className="h-[18px] w-[18px]" />
+          <BrodIcon className="h-[18px] w-[18px]" />
           {spendable(wallet)}
         </button>
         {profile?.handle && (

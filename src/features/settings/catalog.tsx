@@ -5,7 +5,7 @@ import {
   BookIcon,
   CalendarIcon,
   ChatBubbleIcon,
-  CoinIcon,
+  BrodIcon,
   DatabaseIcon,
   FolderOutlineIcon,
   HelpIcon,
@@ -51,7 +51,7 @@ export type SettingsSection = {
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'perfil', label: 'Perfil', icon: <UserIcon />, title: 'Perfil', description: 'Tu nombre, foto y datos de estudiante.' },
   { id: 'cuenta', label: 'Cuenta y seguridad', icon: <ShieldPlainIcon />, title: 'Cuenta y seguridad', description: 'La sesión con la que entras a Brody.' },
-  { id: 'plan', label: 'Plan y Brods', icon: <CoinIcon />, title: 'Plan y Brods', description: 'Tu plan de Brody y los Brods disponibles.' },
+  { id: 'plan', label: 'Plan y Brods', icon: <BrodIcon />, title: 'Plan y Brods', description: 'Tu plan de Brody y los Brods disponibles.' },
 
   { id: 'general', label: 'General', icon: <SettingsIcon />, title: 'General', description: 'Preferencias generales de la aplicación.' },
   { id: 'apariencia', label: 'Apariencia', icon: <PaletteIcon />, title: 'Apariencia', description: 'Tema, color de la barra lateral y color de acento.' },

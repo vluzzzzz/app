@@ -15,7 +15,7 @@ import { DAY_NAMES, eventsOn, toDateKey, weekday } from '../../lib/schedule'
 import { TaskEditor } from '../../features/tasks/TaskEditor'
 import {
   BellIcon,
-  CoinIcon,
+  BrodIcon,
   BookIcon,
   CalendarIcon,
   CheckCircleIcon,
@@ -402,7 +402,7 @@ export function TopBar({ route, navigate }: { route: Route; navigate: (r: Route)
                   title="Tu billetera"
                   className="ml-1 flex h-9 items-center gap-1.5 rounded-full px-2.5 text-[15px] font-semibold tabular-nums text-ink transition-colors hover:bg-ink/[0.05]"
                 >
-                  <CoinIcon className="h-[18px] w-[18px]" />
+                  <BrodIcon className="h-[18px] w-[18px]" />
                   {spendable(wallet)}
                 </button>
                 {socialProfile?.handle && (
@@ -525,7 +525,7 @@ export function TopBar({ route, navigate }: { route: Route; navigate: (r: Route)
                   {campus.map((n) => (
                     <ResultRow
                       key={`n${n.id}`}
-                      icon={<CoinIcon />}
+                      icon={<BrodIcon />}
                       title={n.title}
                       sub={[n.body, n.delta > 0 ? `+${n.delta} brods` : null].filter(Boolean).join(' · ')}
                       onClick={() => go({ name: 'brods' })}

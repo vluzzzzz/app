@@ -437,14 +437,6 @@ const strokeIcon = (d: string[], width = 2) =>
   }
 
 /** Moneda de brods: círculo con una "b". */
-export function CoinIcon({ className }: IconProps) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M10 7.5v9M10 11.5h2.6a2.25 2.25 0 0 1 0 4.5H10" />
-    </svg>
-  )
-}
 
 export const MessageIcon = strokeIcon(['M20.5 12a8.5 8.5 0 0 1-12.6 7.45L3.5 20.5l1.05-4.2A8.5 8.5 0 1 1 20.5 12z'])
 export const UsersIcon = strokeIcon([
@@ -549,3 +541,26 @@ export const ShieldPlainIcon = strokeIcon(['M12 3.5 19 6v6c0 4.4-3 7.5-7 9-4-1.5
 export const LibraryIcon = strokeIcon(['M4.5 4.5h3.5v15H4.5z', 'M10 4.5h3.5v15H10z', 'm15.6 5.3 3.3-.9 3.1 14.6-3.3.8z'], 1.8)
 export const HeartIcon = strokeIcon(['M12 20.2s-7.6-4.6-9-9.6C2 7 4.3 4.3 7.2 4.3c2 0 3.5 1.1 4.8 2.9 1.3-1.8 2.8-2.9 4.8-2.9 2.9 0 5.2 2.7 4.2 6.3-1.4 5-9 9.6-9 9.6z'], 1.8)
 export const BookmarkIcon = strokeIcon(['M6.5 4.5h11a1 1 0 0 1 1 1v14.6l-6.5-4.4-6.5 4.4V5.5a1 1 0 0 1 1-1z'], 1.8)
+
+/**
+ * Símbolo oficial de los Brods: un ticket horizontal con un mordisco a cada lado
+ * (mismo radio y altura, espejados), dos ojos y la esquina doblada, todo en
+ * espacio negativo. Silueta sólida con `currentColor`: toma el color del texto y
+ * funciona en claro y oscuro. Pensado para 12 a 32 px; el tamaño por defecto es
+ * el de la fuente (1em de alto), o se define con `className` / `size`.
+ */
+export function BrodIcon({ className, size }: IconProps & { size?: number }) {
+  return (
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      fillRule="evenodd"
+      aria-hidden
+    >
+      <path d="M3.3 4.7H18.6Q19.1 4.7 19.5 5.1L22.55 8.15Q23 8.6 23 9.2V9.6A2.4 2.4 0 0 0 23 14.4V17A2.3 2.3 0 0 1 20.7 19.3H3.3A2.3 2.3 0 0 1 1 17V14.4A2.4 2.4 0 0 0 1 9.6V7A2.3 2.3 0 0 1 3.3 4.7ZM8.15 10.8A1.5 1.5 0 0 1 11.15 10.8V13.2A1.5 1.5 0 0 1 8.15 13.2ZM12.85 10.8A1.5 1.5 0 0 1 15.85 10.8V13.2A1.5 1.5 0 0 1 12.85 13.2ZM18.6 6.3V8.2Q18.6 8.7 19.1 8.7H21.15Q21.7 8.7 21.35 8.3L19 5.95Q18.6 5.6 18.6 6.3Z" />
+    </svg>
+  )
+}

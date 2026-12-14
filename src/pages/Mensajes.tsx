@@ -15,7 +15,7 @@ import { SPRING } from '../lib/motion'
 import { Chip, IconTile, Panel, type ChipTone } from '../components/ui/Panel'
 import {
   ChevronLeft,
-  CoinIcon,
+  BrodIcon,
   DownloadIcon,
   FileTextIcon,
   FlagIcon,
@@ -426,7 +426,7 @@ function OfferCard({
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
         <Chip>
-          <CoinIcon className="h-3.5 w-3.5" />
+          <BrodIcon className="h-3.5 w-3.5" />
           {offer.price > 0 ? `${offer.price} brods` : 'Gratis'}
         </Chip>
         <Chip tone={st.tone}>{st.text}</Chip>

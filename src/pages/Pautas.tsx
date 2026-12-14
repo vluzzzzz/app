@@ -5,7 +5,7 @@ import { FILE_ACCEPT, call, fileProblem, sha256, uploadTo, type Pauta, type Paut
 import { SPRING } from '../lib/motion'
 import { useAppStore } from '../store/useAppStore'
 import { Chip, IconTile, Panel, PanelHeader } from '../components/ui/Panel'
-import { CoinIcon, FileTextIcon, LockIcon, SearchIcon, UploadIcon } from '../components/ui/Icons'
+import { BrodIcon, FileTextIcon, LockIcon, SearchIcon, UploadIcon } from '../components/ui/Icons'
 import { DEFAULT_ECONOMY, attempt, priceOf, spendable, useSocial } from '../features/social/store'
 import { CommunityGate, EmptyNote, GhostButton, INPUT, Modal, PageShell, PrimaryButton, fileSize } from '../features/social/ui'
 
@@ -168,7 +168,7 @@ export function Library({
         <Panel className="!bg-ink p-6 !ring-0">
           <div className="flex items-center gap-3">
             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-surface/[0.14] text-surface">
-              <CoinIcon className="h-[18px] w-[18px]" />
+              <BrodIcon className="h-[18px] w-[18px]" />
             </span>
             <p className="flex-1 text-[15px] font-medium text-surface/60">Tus brods</p>
             <button onClick={() => navigate({ name: 'brods' })} className="text-[13.5px] font-semibold text-surface/70 hover:text-surface">
@@ -178,7 +178,7 @@ export function Library({
           <p className="mt-3 text-[40px] font-bold leading-none tracking-[-0.03em] tabular-nums text-surface">{spendable(wallet)}</p>
         </Panel>
         <Panel className="p-6">
-          <PanelHeader icon={<CoinIcon />} title="Cómo funciona" />
+          <PanelHeader icon={<BrodIcon />} title="Cómo funciona" />
           <ul className="mt-4 space-y-3 text-[14px]">
             {[
               ['Publicar un documento', `+${eco.reward_doc}`],
