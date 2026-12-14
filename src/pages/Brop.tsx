@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import type { Route } from '../App'
 import { call, type BropRanking, type BropStatus } from '../lib/social'
@@ -77,6 +77,8 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   })
   const [cat, setCat] = useState<Category>('global')
   const [ranking, setRanking] = useState<BropRanking | null>(null)
+  const [starting, setStarting] = useState(false)
+  const startingRef = useRef(false)
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const stateRef = useRef<SimState>(createState(1))
@@ -223,6 +225,8 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
         void finishRun(s)
         return
       }
+      // Se dibuja en cada frame; solo el HUD se actualiza a menor frecuencia.
+      draw()
       if (now - hudAt > 70) {
         hudAt = now
         const sc = Math.floor(s.score)
@@ -238,7 +242,6 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
             milestoneTimer.current = window.setTimeout(() => setMilestone(null), 1400)
           }
         }
-        draw()
       }
       raf = requestAnimationFrame(loop)
     }
@@ -247,37 +250,44 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   }, [phase, draw, finishRun])
 
   const startRun = useCallback(async () => {
-    if (phaseRef.current === 'playing') return
-    let st = useSocial.getState().brop
-    if (!st) {
-      st = await attempt(() => call<BropStatus>('bropStatus'))
-      if (st) useSocial.getState().setBrop(st)
+    if (phaseRef.current === 'playing' || startingRef.current) return
+    startingRef.current = true
+    setStarting(true)
+    try {
+      let st = useSocial.getState().brop
+      if (!st) {
+        st = await attempt(() => call<BropStatus>('bropStatus'))
+        if (st) useSocial.getState().setBrop(st)
+      }
+      if (!st?.unlocked) {
+        setPhase('gate')
+        return
+      }
+      const s = await attempt(
+        () => call<{ session: string; seed: number; physics_version: number }>('bropStart'),
+      )
+      if (!s) return
+      if (Number(s.physics_version) !== PHYSICS_VERSION) {
+        useSocial.getState().notify('El juego se actualizó. Recarga la página para seguir.')
+        return
+      }
+      stateRef.current = createState(Number(s.seed))
+      visRef.current = { t: 0, phase: 0, scroll: 0, jumpStarted: 0, hitStarted: 0, moving: true }
+      inputsRef.current = []
+      sessionRef.current = { id: s.session, seed: Number(s.seed) }
+      finishedRef.current = false
+      liveRewardRef.current = 0
+      setLiveScore(0)
+      setLiveReward(0)
+      setMilestone(null)
+      setResult(null)
+      draw()
+      phaseRef.current = 'playing'
+      setPhase('playing')
+    } finally {
+      startingRef.current = false
+      setStarting(false)
     }
-    if (!st?.unlocked) {
-      setPhase('gate')
-      return
-    }
-    const s = await attempt(
-      () => call<{ session: string; seed: number; physics_version: number }>('bropStart'),
-    )
-    if (!s) return
-    if (Number(s.physics_version) !== PHYSICS_VERSION) {
-      useSocial.getState().notify('El juego se actualizó. Recarga la página para seguir.')
-      return
-    }
-    stateRef.current = createState(Number(s.seed))
-    visRef.current = { t: 0, phase: 0, scroll: 0, jumpStarted: 0, hitStarted: 0, moving: true }
-    inputsRef.current = []
-    sessionRef.current = { id: s.session, seed: Number(s.seed) }
-    finishedRef.current = false
-    liveRewardRef.current = 0
-    setLiveScore(0)
-    setLiveReward(0)
-    setMilestone(null)
-    setResult(null)
-    draw()
-    phaseRef.current = 'playing'
-    setPhase('playing')
   }, [draw])
 
   const doJump = useCallback(() => {
@@ -334,6 +344,19 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     if (phaseRef.current !== 'playing') return
     swipeRef.current = { y: e.clientY, id: e.pointerId }
     ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
+  }
+  const onPointerMove = (e: React.PointerEvent) => {
+    const sw = swipeRef.current
+    if (!sw || sw.id !== e.pointerId || phaseRef.current !== 'playing') return
+    const dy = e.clientY - sw.y
+    if (dy < -24) {
+      swipeRef.current = null
+      doJump()
+    } else if (dy > 24) {
+      swipeRef.current = null
+      doDuck(true)
+      window.setTimeout(() => doDuck(false), 420)
+    }
   }
   const onPointerUp = (e: React.PointerEvent) => {
     const sw = swipeRef.current
@@ -402,6 +425,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
                   className="block h-auto w-full touch-none"
                   style={{ aspectRatio: '720 / 290' }}
                   onPointerDown={onPointerDown}
+                  onPointerMove={onPointerMove}
                   onPointerUp={onPointerUp}
                   onPointerCancel={() => (swipeRef.current = null)}
                 />
@@ -449,7 +473,9 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
                     <p className="max-w-[360px] text-[14px] font-medium leading-snug text-ink/65">
                       Esquiva hojas arrugadas, pilas de libros y aviones de papel. Cada 5.000 puntos empiezas a ganar Brods.
                     </p>
-                    <PrimaryButton onClick={() => void startRun()}>Jugar</PrimaryButton>
+                    <PrimaryButton onClick={() => void startRun()} disabled={starting}>
+                      {starting ? 'Preparando…' : 'Jugar'}
+                    </PrimaryButton>
                     <p className="text-[12px] font-medium text-ink/40">
                       Espacio / ↑ saltar · ↓ agacharse · récord {best}
                     </p>
@@ -486,7 +512,9 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
                       )}
                       <div className="mt-4 flex items-center justify-center gap-2">
                         <GhostButton onClick={() => navigate({ name: 'brods' })}>Billetera</GhostButton>
-                        <PrimaryButton onClick={() => void startRun()}>Jugar otra vez</PrimaryButton>
+                        <PrimaryButton onClick={() => void startRun()} disabled={starting}>
+                          {starting ? 'Preparando…' : 'Jugar otra vez'}
+                        </PrimaryButton>
                       </div>
                     </motion.div>
                   </div>
@@ -616,7 +644,7 @@ function Gate({
   )
 }
 
-function Ranking({
+const Ranking = memo(function Ranking({
   cat,
   setCat,
   ranking,
@@ -694,4 +722,4 @@ function Ranking({
       </p>
     </section>
   )
-}
+})
