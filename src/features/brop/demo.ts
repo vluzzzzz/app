@@ -1,4 +1,5 @@
 import {
+  advance,
   PHYS,
   PLAYER,
   createState,
@@ -25,6 +26,57 @@ export function createDemoState(seed = 20260314): SimState {
   return s
 }
 
+/** Control básico: esquiva lo que hay en el suelo y los aviones. */
+function basicControl(s: SimState): void {
+  if (s.dead) return
+  const box = playerBox(s)
+  const front = box.x + box.w
+  const look = Math.max(120, s.speed * 0.62)
+
+  let planeNear = false
+  let jumpObstacle = false
+
+  for (const o of s.obstacles) {
+    if (o.x + o.w < box.x - 20) continue
+    if (o.x > front + look) continue
+    if (o.kind === 'plane') {
+      // Los aviones siempre exigen agacharse.
+      if (o.x < front + s.speed * 0.5 && o.x + o.w > box.x - 26) planeNear = true
+    } else if (o.x - front < s.speed * 0.33 && o.x > box.x - 10) {
+      jumpObstacle = true
+    }
+  }
+
+  if (planeNear) {
+    setDuck(s, true)
+    return
+  }
+  if (s.ducking) setDuck(s, false)
+
+  // Sobre una plataforma se sigue caminando: el salto de salida lo decide el
+  // piloto principal, que sí mira la zona de aterrizaje.
+  if (s.grounded && s.supportPlatform != null) return
+  if (s.grounded && jumpObstacle) jump(s)
+}
+
+const STEP = 1 / 120
+
+/**
+ * Copia la partida, aplica una acción y la deja correr con el control básico.
+ * Sirve para comprobar si saltar desde una plataforma aterriza limpio o encima
+ * del siguiente obstáculo (los huecos pueden ser más cortos que el salto).
+ */
+function survives(s: SimState, action: 'jump' | 'wait', horizon = 2.2): boolean {
+  const c: SimState = JSON.parse(JSON.stringify(s))
+  if (action === 'jump') jump(c)
+  const steps = Math.ceil(horizon / STEP)
+  for (let i = 0; i < steps && !c.dead; i++) {
+    basicControl(c)
+    advance(c, STEP)
+  }
+  return !c.dead
+}
+
 /** Decide una acción para el siguiente paso fijo. */
 export function demoControl(s: SimState): void {
   if (s.dead) return
@@ -42,7 +94,7 @@ export function demoControl(s: SimState): void {
     if (o.kind === 'plane') {
       // Los aviones siempre exigen agacharse.
       if (o.x < front + s.speed * 0.5 && o.x + o.w > box.x - 26) planeNear = true
-    } else if (!jumpObstacle && o.x - front < s.speed * 0.48 && o.x > box.x - 10) {
+    } else if (!jumpObstacle && o.x - front < s.speed * 0.33 && o.x > box.x - 10) {
       jumpObstacle = o
     }
   }
@@ -60,8 +112,24 @@ export function demoControl(s: SimState): void {
 
   if (s.ducking) setDuck(s, false)
 
-  // Sobre una plataforma: no saltar hasta llegar al final (deja caer).
-  if (s.grounded && s.supportPlatform != null) return
+  // Sobre una plataforma: caminar hasta el final. Al borde, el salto de salida
+  // se prueba con una simulación corta: un salto desde 91 unidades vuela mucho
+  // más lejos que uno desde el suelo y podría caer sobre el próximo obstáculo.
+  if (s.grounded && s.supportPlatform != null) {
+    const platform = s.platforms.find((p) => p.id === s.supportPlatform)
+    if (!platform) return
+    const edge = platform.x + platform.w - front
+    if (edge <= s.speed * 0.12) {
+      if (survives(s, 'jump')) {
+        jump(s)
+        return
+      }
+      if (survives(s, 'wait')) return
+      // Sin salida limpia: saltar igual (mejor que caer de frente).
+      jump(s)
+    }
+    return
+  }
 
   // Obstáculo de suelo: saltar con la anticipación suficiente.
   if (s.grounded && jumpObstacle) {
