@@ -93,6 +93,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   const [phase, setPhase] = useState<Phase>('menu')
   const [panel, setPanel] = useState<Panel>('none')
   const [liveScore, setLiveScore] = useState(0)
+  const [liveBrods, setLiveBrods] = useState(0)
   const [milestone, setMilestone] = useState<{ id: number; delta: number } | null>(null)
   const [result, setResult] = useState<FinishResponse | null>(null)
   const [record, setRecord] = useState<number>(() => {
@@ -350,6 +351,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
         hudAt = now
         const sc = Math.floor(s.score)
         setLiveScore(sc)
+        setLiveBrods(s.collected)
         const rw = bropReward(sc)
         if (rw !== liveRewardRef.current) {
           const delta = rw - liveRewardRef.current
@@ -393,6 +395,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       finishedRef.current = false
       liveRewardRef.current = 0
       setLiveScore(0)
+      setLiveBrods(0)
       setMilestone(null)
       setResult(null)
       setPanel('none')
@@ -413,6 +416,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     setPanel('none')
     setResult(null)
     setLiveScore(0)
+    setLiveBrods(0)
     phaseRef.current = 'menu'
     setPhase('menu')
   }, [])
@@ -587,6 +591,12 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
               {String(liveScore).padStart(5, '0')}
             </div>
             <div className={`mt-1 text-[11px] font-medium tabular-nums ${darkStage ? 'text-white/55' : 'text-ink/45'}`}>récord {best}</div>
+            {liveBrods > 0 && (
+              <div className={`mt-1.5 flex items-center gap-1 text-[12px] font-semibold tabular-nums ${darkStage ? 'text-white/85' : 'text-ink/65'}`}>
+                <BrodIcon className="h-3.5 w-3.5" />
+                {liveBrods}
+              </div>
+            )}
           </div>
 
           <AnimatePresence>
