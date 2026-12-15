@@ -10,6 +10,7 @@ import { Reveal, revealRow } from './Reveal'
 import { SPRING } from '../../lib/motion'
 import { ChatList } from '../../features/chat/ChatList'
 import {
+  BropIcon,
   CalculatorIcon,
   CalendarIcon,
   ChevronDown,
@@ -85,7 +86,7 @@ function Branch({ depth, last, lead, children }: { depth: number; last: boolean;
   )
 }
 
-type NavName = 'inicio' | 'calendario' | 'horario' | 'comunidad' | 'ajustes'
+type NavName = 'inicio' | 'calendario' | 'horario' | 'brop' | 'comunidad' | 'ajustes'
 
 function UsersFilledIcon({ className }: { className?: string }) {
   return (
@@ -101,7 +102,7 @@ function UsersFilledIcon({ className }: { className?: string }) {
 /** Ícono de las secciones principales en duotono: silueta rellena tenue detrás del outline. */
 function NavGlyph({ name }: { name: NavName }) {
   const outline =
-    name === 'inicio' ? <HomeIcon /> : name === 'calendario' ? <CalendarIcon /> : name === 'horario' ? <ClockIcon /> : name === 'comunidad' ? <UsersIcon /> : <SettingsIcon />
+    name === 'inicio' ? <HomeIcon /> : name === 'calendario' ? <CalendarIcon /> : name === 'horario' ? <ClockIcon /> : name === 'brop' ? <BropIcon /> : name === 'comunidad' ? <UsersIcon /> : <SettingsIcon />
   const filled =
     name === 'inicio' ? (
       <HomeFilledIcon />
@@ -109,6 +110,8 @@ function NavGlyph({ name }: { name: NavName }) {
       <CalendarFilledIcon />
     ) : name === 'horario' ? (
       <ClockFilledIcon />
+    ) : name === 'brop' ? (
+      <BropIcon />
     ) : name === 'comunidad' ? (
       <UsersFilledIcon />
     ) : (
@@ -346,6 +349,14 @@ export function Sidebar({
   const [openSet, toggleOpen] = useStoredSet('ui.ramosOpen')
   const [sections, toggleSection] = useStoredSet('ui.sidebarSections', ['chats', 'ramos', 'accesos'])
 
+  // Brop es una superficie inmersiva: la barra se esconde y vuelve al acercar el
+  // mouse al borde izquierdo. No reserva espacio, así el juego usa todo el ancho.
+  const immersive = route.name === 'brop'
+  const [peek, setPeek] = useState(false)
+  useEffect(() => {
+    if (!immersive) setPeek(false)
+  }, [immersive])
+
   // El ramo (y la carpeta) abiertos en la página quedan desplegados en el árbol.
   const ramoId = route.name === 'ramo' ? route.id : null
   const folderId = route.name === 'ramo' ? route.folder ?? null : null
@@ -376,11 +387,25 @@ export function Sidebar({
   }
 
   return (
-    <aside
-      className={`app-chrome flex h-full shrink-0 flex-col text-ink transition-[width] duration-200 ${
-        collapsed ? 'w-[64px]' : 'w-[264px]'
-      }`}
-    >
+    <>
+      {immersive && (
+        <div
+          aria-hidden
+          onMouseEnter={() => setPeek(true)}
+          className="group fixed inset-y-0 left-0 z-30 w-4"
+        >
+          <span className="absolute left-0 top-1/2 h-14 w-1 -translate-y-1/2 rounded-r-full bg-ink/20 opacity-0 transition-opacity group-hover:opacity-100" />
+        </div>
+      )}
+      <aside
+        onMouseLeave={immersive ? () => setPeek(false) : undefined}
+        style={immersive ? { transform: peek ? 'translateX(0)' : 'translateX(-100%)' } : undefined}
+        className={`app-chrome flex h-full flex-col text-ink ${
+          immersive
+            ? `fixed left-0 top-0 z-40 shadow-[0_28px_70px_-24px_rgb(0_0_0/0.45)] transition-transform duration-300 ease-out ${collapsed ? 'w-[64px]' : 'w-[264px]'}`
+            : `shrink-0 transition-[width] duration-200 ${collapsed ? 'w-[64px]' : 'w-[264px]'}`
+        }`}
+      >
       {/* Logo + plegar */}
       <div className={`flex h-14 shrink-0 items-center ${collapsed ? 'justify-center' : 'justify-between pl-4 pr-2.5'}`}>
         {!collapsed && (
@@ -463,6 +488,7 @@ export function Sidebar({
           <Row collapsed={collapsed} icon={<NavGlyph name="inicio" />} label="Inicio" active={onHome} onClick={() => navigate({ name: 'inicio' })} />
           <Row collapsed={collapsed} icon={<NavGlyph name="calendario" />} label="Calendario" active={route.name === 'calendario'} onClick={() => navigate({ name: 'calendario' })} />
           <Row collapsed={collapsed} icon={<NavGlyph name="horario" />} label="Horario" active={route.name === 'horario'} onClick={() => navigate({ name: 'horario' })} />
+          <Row collapsed={collapsed} icon={<NavGlyph name="brop" />} label="Brop" active={route.name === 'brop'} onClick={() => navigate({ name: 'brop' })} />
           <Row
             collapsed={collapsed}
             icon={<NavGlyph name="comunidad" />}
@@ -610,5 +636,6 @@ export function Sidebar({
         </div>
       </div>
     </aside>
+    </>
   )
 }

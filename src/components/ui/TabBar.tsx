@@ -10,7 +10,7 @@ export function TabBar({
   onChange,
   onOpenMenu,
 }: {
-  active: TabId
+  active: TabId | null
   onChange: (t: TabId) => void
   onOpenMenu: () => void
 }) {

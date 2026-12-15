@@ -9,6 +9,7 @@ import { useSocial } from '../../features/social/store'
 import {
   ChevronLeft,
   ChevronRight,
+  BropIcon,
   BrodIcon,
   FileTextIcon,
   LogoutIcon,
@@ -97,6 +98,7 @@ export function AppMenuSheet({
                     onClick={go('mensajes')}
                   />
                   <MenuRow icon={<FileTextIcon className="h-5 w-5" />} label="Material" onClick={go('pautas')} />
+                  <MenuRow icon={<BropIcon className="h-5 w-5" />} label="Brop" onClick={go('brop')} />
                   <MenuRow icon={<BrodIcon className="h-5 w-5" />} label="Brods" onClick={go('brods')} />
                   <div className="my-1.5 mx-3 h-px bg-white/10" />
                   <p className="px-3 pb-1 pt-1 text-lg font-bold">Opciones</p>

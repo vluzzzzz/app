@@ -543,6 +543,31 @@ export const HeartIcon = strokeIcon(['M12 20.2s-7.6-4.6-9-9.6C2 7 4.3 4.3 7.2 4.
 export const BookmarkIcon = strokeIcon(['M6.5 4.5h11a1 1 0 0 1 1 1v14.6l-6.5-4.4-6.5 4.4V5.5a1 1 0 0 1 1-1z'], 1.8)
 
 /**
+ * Brop: el personaje en pleno salto sobre la línea del suelo. Trazo único,
+ * monocromo, para la navegación.
+ */
+export function BropIcon({ className }: IconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.7}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M2.5 19.5h19" />
+      <path d="M7.4 16.4c-2.2-2.7-1.3-6.5 1.9-7.9 2.8-1.2 5.9.2 6.7 3.1.6 2.1-.3 4-2.1 5" />
+      <path d="M9.8 9.6c-.6-1.7.3-3.2 2-3.6 1.4-.3 2.7.6 3 1.9" />
+      <path d="M5.9 12.8H3.4M4.9 9.5 3 8.2" />
+      <circle cx="14.6" cy="8.9" r=".7" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+/**
  * Símbolo oficial de los Brods: un ticket horizontal con un mordisco a cada lado
  * (mismo radio y altura, espejados), dos ojos y la esquina doblada, todo en
  * espacio negativo. Silueta sólida con `currentColor`: toma el color del texto y

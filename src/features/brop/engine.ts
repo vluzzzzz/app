@@ -1,18 +1,19 @@
 /**
  * Motor determinista de Brop.
  *
- * Todo lo que decide la partida (velocidad, obstáculos, colisiones, puntuación)
- * vive aquí y no depende del framerate ni del render. El navegador usa este
- * módulo para jugar; el servidor guarda una copia del núcleo en
- * `supabase/functions/social/bropEngine.ts` para reconstruir la partida con la
- * misma semilla y los mismos inputs. Si cambias una constante de físicas, sube
- * `PHYSICS_VERSION` y actualiza la copia del servidor.
+ * Todo lo que decide la partida (velocidad, obstáculos, plataformas,
+ * coleccionables, colisiones, puntuación) vive aquí y no depende del framerate
+ * ni del render. El navegador usa este módulo para jugar; el servidor guarda
+ * una copia del núcleo en `supabase/functions/social/bropEngine.ts` para
+ * reconstruir la partida con la misma semilla y los mismos inputs. Si cambias
+ * una constante de físicas, sube `PHYSICS_VERSION` y actualiza la copia del
+ * servidor.
  *
  * Las animaciones de Motion Study 03 NO viven acá: son solo visuales y no
  * pueden alterar las cajas de colisión ni la puntuación.
  */
 
-export const PHYSICS_VERSION = 1
+export const PHYSICS_VERSION = 3
 
 /** Coordenadas del prototipo visual aprobado (720 × 290). */
 export const WORLD = { w: 720, h: 290, groundY: 248, playerX: 112 }
@@ -20,19 +21,54 @@ export const WORLD = { w: 720, h: 290, groundY: 248, playerX: 112 }
 /** Caja de colisión real del personaje (independiente del dibujo). */
 export const PLAYER = { w: 34, h: 44, duckW: 48, duckH: 22 }
 
+/**
+ * Valores de referencia del dinosaurio de Chrome, normalizados de “píxeles por
+ * frame a 60 fps” a píxeles por segundo:
+ *   - velocidad inicial 6 px/frame  → 360 px/s
+ *   - velocidad máxima 13 px/frame → 780 px/s
+ *   - aceleración 0.001 px/frame²  → 3.6 px/s²
+ *   - puntuación 0.025 por píxel recorrido
+ * Con esta curva, 10.000 puntos tardan ≈ 9 minutos de supervivencia continua.
+ * El paso fijo de 1/120 s mantiene el resultado independiente del framerate.
+ */
 export const PHYS = {
   gravity: 2200,
   jumpV: -780,
-  baseSpeed: 330,
-  maxSpeed: 900,
-  accel: 9,
-  /** Puntos por píxel recorrido. 5.000 puntos ≈ 30–40 s de partida. */
-  scoreRate: 0.3,
+  baseSpeed: 360,
+  maxSpeed: 780,
+  accel: 3.6,
+  /** Puntos por píxel recorrido (coeficiente original de Chrome). */
+  scoreRate: 0.025,
   /** Caída rápida al agacharse en el aire. */
   fastFall: 2.4,
   /** Tope de seguridad: ninguna partida válida dura más que esto. */
   maxSeconds: 30 * 60,
 }
+
+/**
+ * Plataformas y Brods coleccionables.
+ *
+ * La altura (91) queda por debajo de la altura máxima del salto normal
+ * (≈138 unidades), así que se alcanza sin doble salto. La frecuencia es baja
+ * a propósito: la economía principal sigue siendo la puntuación.
+ */
+export const PLATFORM = {
+  width: 260,
+  height: 12,
+  /** Altura de la superficie sobre el eje X. */
+  rise: 91,
+  collectibles: 5,
+  firstOffsetX: 25,
+  spacingX: 49,
+  /** Altura de los Brods sobre la superficie. */
+  lift: 39,
+  /** Radio de recolección (visual y determinista). */
+  radius: 11,
+  /** Primera aparición, en distancia recorrida. */
+  firstAt: 4200,
+  minGapSec: 26,
+  maxGapSec: 44,
+} as const
 
 export type InputType = 'jump' | 'duck' | 'unduck'
 export type BropInput = { t: number; type: InputType }
@@ -47,8 +83,32 @@ export type Obstacle = {
   y: number
   w: number
   h: number
-  /** Variante visual (pila de libros, pliegue del avión…). */
+  /** Variante visual (pila de cuadernos, pliegue del avión…). */
   variant: number
+  /** Cuántos cuadernos forman la pila (solo libros). */
+  layers?: number
+}
+
+export type Collectible = {
+  /** Único dentro de la partida. */
+  id: number
+  /** Desplazamiento horizontal desde el borde izquierdo de la plataforma. */
+  dx: number
+  taken: boolean
+  /** Tiempo de simulación en que se recogió (para la animación visual). */
+  takenAt: number | null
+}
+
+export type Platform = {
+  id: number
+  x: number
+  /** Borde superior (superficie de apoyo). */
+  y: number
+  w: number
+  h: number
+  /** 0 = trazo de lápiz · 1 = lápiz delgado · 2 = regla. */
+  variant: number
+  collectibles: Collectible[]
 }
 
 export type SimState = {
@@ -62,11 +122,20 @@ export type SimState = {
   ducking: boolean
   grounded: boolean
   obstacles: Obstacle[]
+  platforms: Platform[]
+  /** Plataforma sobre la que se apoya el personaje (null = suelo). */
+  supportPlatform: number | null
+  /** Brods recogidos en esta partida. */
+  collected: number
   dead: boolean
   deathT: number | null
   nextId: number
+  nextPlatformId: number
+  nextCollectibleId: number
   /** Distancia a la que aparece el próximo obstáculo. */
   nextSpawnAt: number
+  /** Distancia a la que aparece la próxima plataforma. */
+  nextPlatformAt: number
   rng: number
 }
 
@@ -81,10 +150,14 @@ export function bropReward(score: number): number {
   return (s >= BROP_REWARD.first ? BROP_REWARD.firstAmount : 0) + Math.floor(s / BROP_REWARD.step) * BROP_REWARD.stepAmount
 }
 
+/** Recompensa total: puntuación + Brods coleccionables validados. */
+export function bropTotalReward(score: number, collectibles: number): number {
+  return bropReward(score) + Math.max(0, Math.floor(collectibles))
+}
+
 /** Cota superior teórica de puntos para una duración (validación de servidor). */
 export function maxScoreFor(durationSec: number): number {
   const d = Math.max(0, Math.min(durationSec, PHYS.maxSeconds))
-  // Integral de min(base + accel·t, max) · scoreRate, con margen del 4 %.
   const tMax = Math.max(0, (PHYS.maxSpeed - PHYS.baseSpeed) / PHYS.accel)
   const accelPart = Math.min(d, tMax)
   const constPart = Math.max(0, d - tMax)
@@ -111,10 +184,16 @@ export function createState(seed: number): SimState {
     ducking: false,
     grounded: true,
     obstacles: [],
+    platforms: [],
+    supportPlatform: null,
+    collected: 0,
     dead: false,
     deathT: null,
     nextId: 1,
+    nextPlatformId: 1,
+    nextCollectibleId: 1,
     nextSpawnAt: 420,
+    nextPlatformAt: PLATFORM.firstAt,
     rng: (Math.floor(seed) >>> 0) || 1,
   }
 }
@@ -122,9 +201,13 @@ export function createState(seed: number): SimState {
 /** Caja de colisión del jugador. No usa el microrebote ni la elasticidad visual. */
 export function playerBox(s: SimState) {
   if (s.ducking && s.grounded) {
-    return { x: WORLD.playerX, y: WORLD.groundY - PLAYER.duckH, w: PLAYER.duckW, h: PLAYER.duckH }
+    return { x: WORLD.playerX, y: WORLD.groundY - PLAYER.duckH - s.py, w: PLAYER.duckW, h: PLAYER.duckH }
   }
   return { x: WORLD.playerX, y: WORLD.groundY - PLAYER.h - s.py, w: PLAYER.w, h: PLAYER.h }
+}
+
+function overlapsX(box: { x: number; w: number }, p: Platform): boolean {
+  return box.x < p.x + p.w && box.x + box.w > p.x
 }
 
 function hits(a: { x: number; y: number; w: number; h: number }, o: Obstacle): boolean {
@@ -143,28 +226,57 @@ function spawn(s: SimState) {
   let h: number
   let y: number
   let variant = 0
+  let layers = 1
   if (kind === 'paper') {
-    w = 30 + nextRandom(s) * 10
-    h = 22 + nextRandom(s) * 8
+    // Proporción real del SVG aprobado: 160 × 140.
+    w = 50 + nextRandom(s) * 14
+    h = w * (140 / 160)
     y = WORLD.groundY - h
     variant = Math.floor(nextRandom(s) * 3)
   } else if (kind === 'books') {
-    w = 32 + nextRandom(s) * 16
-    h = 42 + nextRandom(s) * 44
+    layers = 2 + Math.floor(nextRandom(s) * 2)
+    // Cada cuaderno conserva la proporción del SVG base (165 × 45).
+    w = 70 + nextRandom(s) * 14
+    const bookH = w * (45 / 165)
+    h = bookH + (layers - 1) * 15
     y = WORLD.groundY - h
-    variant = 2 + Math.floor(nextRandom(s) * 3)
+    variant = Math.floor(nextRandom(s) * 2)
   } else {
-    w = 44 + nextRandom(s) * 12
-    h = 18 + nextRandom(s) * 6
-    // Los aviones vuelan a 30–44 px del suelo: de pie chocan, agachado pasan.
-    const bottom = 30 + nextRandom(s) * 14
+    // Avión C: 210 × 130. Vuela bajo para obligar a agacharse.
+    w = 92 + nextRandom(s) * 16
+    h = w * (130 / 210)
+    const bottom = 28 + nextRandom(s) * 12
     y = WORLD.groundY - bottom - h
     variant = Math.floor(nextRandom(s) * 2)
   }
-  s.obstacles.push({ id: s.nextId++, kind, x: WORLD.w + 24, y, w, h, variant })
+  s.obstacles.push({ id: s.nextId++, kind, x: WORLD.w + 24, y, w, h, variant, layers })
   // Separación en segundos, no en píxeles: la dificultad se mantiene al subir la velocidad.
   const gap = s.speed * (0.72 + nextRandom(s) * 0.5)
   s.nextSpawnAt = s.distance + Math.max(220, gap)
+}
+
+function spawnPlatform(s: SimState) {
+  const variant = Math.floor(nextRandom(s) * 3)
+  const platform: Platform = {
+    id: s.nextPlatformId++,
+    x: WORLD.w + 36,
+    y: WORLD.groundY - PLATFORM.rise,
+    w: PLATFORM.width,
+    h: PLATFORM.height,
+    variant,
+    collectibles: [],
+  }
+  for (let i = 0; i < PLATFORM.collectibles; i++) {
+    platform.collectibles.push({
+      id: s.nextCollectibleId++,
+      dx: PLATFORM.firstOffsetX + i * PLATFORM.spacingX,
+      taken: false,
+      takenAt: null,
+    })
+  }
+  s.platforms.push(platform)
+  const gap = s.speed * (PLATFORM.minGapSec + nextRandom(s) * (PLATFORM.maxGapSec - PLATFORM.minGapSec))
+  s.nextPlatformAt = s.distance + gap
 }
 
 export function jump(s: SimState) {
@@ -172,6 +284,7 @@ export function jump(s: SimState) {
   if (s.grounded) {
     s.vy = PHYS.jumpV
     s.grounded = false
+    s.supportPlatform = null
     s.ducking = false
   }
 }
@@ -190,33 +303,95 @@ export function advance(s: SimState, dt: number) {
   s.distance += dx
   s.score += dx * PHYS.scoreRate
 
-  // Física vertical.
+  // Física vertical. Guardamos la altura de los pies antes de integrar para
+  // detectar el cruce descendente de la superficie de una plataforma.
+  const prevBottom = WORLD.groundY - s.py
   if (!s.grounded) {
     s.vy += PHYS.gravity * dt * (s.ducking ? PHYS.fastFall : 1)
     s.py -= s.vy * dt
+  }
+
+  if (s.distance >= s.nextSpawnAt) spawn(s)
+  if (s.distance >= s.nextPlatformAt) spawnPlatform(s)
+
+  // El mundo se desplaza bajo el personaje.
+  for (const o of s.obstacles) o.x -= dx
+  for (const p of s.platforms) p.x -= dx
+
+  // Aterrizaje: primero el eje X (suelo), después una plataforma si venía
+  // cayendo y su superficie quedó entre la altura anterior y la nueva.
+  if (!s.grounded) {
     if (s.py <= 0) {
       s.py = 0
       s.vy = 0
       s.grounded = true
+      s.supportPlatform = null
+    } else if (s.vy >= 0) {
+      const box = playerBox(s)
+      const bottom = WORLD.groundY - s.py
+      let landing: Platform | null = null
+      for (const p of s.platforms) {
+        if (!overlapsX(box, p)) continue
+        if (prevBottom <= p.y + 0.6 && bottom >= p.y) {
+          // Si cruza dos, se apoya en la más alta (menor y).
+          if (!landing || p.y < landing.y) landing = p
+        }
+      }
+      if (landing) {
+        s.py = WORLD.groundY - landing.y
+        s.vy = 0
+        s.grounded = true
+        s.supportPlatform = landing.id
+      }
+    }
+  } else if (s.supportPlatform != null) {
+    // Correr sobre la plataforma: si el extremo pasa bajo los pies, cae.
+    const p = s.platforms.find((x) => x.id === s.supportPlatform)
+    if (!p || !overlapsX(playerBox(s), p)) {
+      s.grounded = false
+      s.supportPlatform = null
+      s.vy = 0
+    } else {
+      s.py = WORLD.groundY - p.y
     }
   }
 
-  if (s.distance >= s.nextSpawnAt) spawn(s)
-
+  // Colisión con obstáculos (caja física, nunca la deformación visual).
   const box = playerBox(s)
+  let dead = false
   for (const o of s.obstacles) {
-    o.x -= dx
     if (hits(box, o)) {
       s.dead = true
       s.deathT = s.t
+      dead = true
       break
     }
   }
+
+  // Recolección determinista: posición base fija, sin la ondulación visual.
+  if (!dead) {
+    for (const p of s.platforms) {
+      for (const c of p.collectibles) {
+        if (c.taken) continue
+        const cx = p.x + c.dx
+        const cy = p.y - PLATFORM.lift
+        const r = PLATFORM.radius
+        if (box.x < cx + r && box.x + box.w > cx - r && box.y < cy + r && box.y + box.h > cy - r) {
+          c.taken = true
+          c.takenAt = s.t
+          s.collected++
+        }
+      }
+    }
+  }
+
   s.obstacles = s.obstacles.filter((o) => o.x + o.w > -40)
+  s.platforms = s.platforms.filter((p) => p.x + p.w > -60)
 }
 
 export type ReplayResult = {
   score: number
+  collected: number
   dead: boolean
   deathT: number | null
   duration: number
@@ -245,6 +420,7 @@ export function simulate(seed: number, inputs: BropInput[], durationSec: number)
   }
   return {
     score: Math.floor(s.score),
+    collected: s.collected,
     dead: s.dead,
     deathT: s.deathT,
     duration: s.t,
@@ -258,6 +434,7 @@ export function validateRun(
   inputs: BropInput[],
   reportedScore: number,
   durationMs: number,
+  reportedCollectibles = 0,
 ): { ok: boolean; reason: string; replay: ReplayResult; reward: number } {
   const duration = Math.max(0, durationMs) / 1000
   const replay = simulate(seed, inputs, duration)
@@ -270,11 +447,14 @@ export function validateRun(
   if (Math.abs(replay.score - Math.floor(reportedScore)) > 2) {
     return { ok: false, reason: 'PUNTUACION', replay, reward: 0 }
   }
+  if (!Number.isFinite(reportedCollectibles) || Math.floor(reportedCollectibles) !== replay.collected) {
+    return { ok: false, reason: 'COLECCIONABLES', replay, reward: 0 }
+  }
   if (replay.dead && Math.abs((replay.deathT ?? 0) - duration) > 0.2) {
     return { ok: false, reason: 'COLISION', replay, reward: 0 }
   }
   if (!replay.dead && Math.abs(replay.duration - duration) > 0.2) {
     return { ok: false, reason: 'DURACION', replay, reward: 0 }
   }
-  return { ok: true, reason: 'OK', replay, reward: bropReward(replay.score) }
+  return { ok: true, reason: 'OK', replay, reward: bropTotalReward(replay.score, replay.collected) }
 }

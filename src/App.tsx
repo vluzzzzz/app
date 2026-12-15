@@ -189,9 +189,12 @@ export default function App() {
     )
   }, [accent, theme])
 
-  const showTabBar = TAB_ROUTES.includes(route.name as TabId) || route.name === 'ramo'
+  const immersive = route.name === 'brop'
+  const showTabBar =
+    TAB_ROUTES.includes(route.name as TabId) || route.name === 'ramo' || immersive
   const tabBarHidden = useMobileChrome((s) => s.hideTabBar > 0)
-  const activeTab: TabId = route.name === 'ramo' ? 'ramos' : (route.name as TabId)
+  const activeTab: TabId | null =
+    route.name === 'ramo' ? 'ramos' : immersive ? null : (route.name as TabId)
   const key =
     route.name === 'subject'
       ? `subject-${route.id}`
@@ -264,9 +267,16 @@ export default function App() {
           <ChatPanel route={route} navigate={nav} />
         )}
 
-        {/* En PC el contenido va en un panel con borde y radio chico, apoyado sobre el marco. */}
-        <div className="mx-auto flex h-full w-full max-w-md flex-col lg:my-2 lg:mr-2 lg:h-auto lg:min-w-0 lg:max-w-none lg:flex-1 lg:overflow-hidden lg:rounded-[12px] lg:bg-surface lg:shadow-[0_0_0_1px_rgb(var(--card-brd)/0.07),0_1px_3px_rgb(0_0_0/0.05),0_8px_24px_-12px_rgb(0_0_0/0.12)]">
-        {isDesktop && <TopBar route={route} navigate={nav} />}
+        {/* En PC el contenido va en un panel con borde y radio chico, apoyado sobre el marco.
+            Brop es inmersivo: sin margen, sin radio y sin barra superior. */}
+        <div
+          className={`mx-auto flex h-full w-full flex-col lg:min-w-0 lg:max-w-none lg:flex-1 lg:overflow-hidden ${
+            immersive
+              ? 'max-w-none lg:bg-surface'
+              : 'max-w-md lg:my-2 lg:mr-2 lg:h-auto lg:rounded-[12px] lg:bg-surface lg:shadow-[0_0_0_1px_rgb(var(--card-brd)/0.07),0_1px_3px_rgb(0_0_0/0.05),0_8px_24px_-12px_rgb(0_0_0/0.12)]'
+          }`}
+        >
+        {isDesktop && !immersive && <TopBar route={route} navigate={nav} />}
         <main className="h-full w-full overflow-hidden lg:min-h-0 lg:flex-1">
           {/* Entrada por `key` (sin `exit` bloqueante) → nunca se queda en blanco al
               navegar rápido. Un ErrorBoundary por ruta captura un crash de página y se
@@ -339,7 +349,7 @@ export default function App() {
         {/* En el Inicio de PC ya está el chat: el panel y su botón solo van en las demás páginas. */}
         {isDesktop && (
           <ChatDock
-            open={chatOpen && route.name !== 'inicio' && route.name !== 'settings' && route.name !== 'campus'}
+            open={chatOpen && !immersive && route.name !== 'inicio' && route.name !== 'settings' && route.name !== 'campus'}
             onClose={() => setChatDock(false)}
             context={route.name === 'ramo' ? route.id : undefined}
           />
@@ -347,7 +357,7 @@ export default function App() {
 
         {/* Botón flotante de Brody (solo PC): el panel "crece" desde aquí.
             Se oculta mientras el panel está abierto para no taparlo. */}
-        {isDesktop && route.name !== 'inicio' && route.name !== 'settings' && route.name !== 'campus' && (
+        {isDesktop && !immersive && route.name !== 'inicio' && route.name !== 'settings' && route.name !== 'campus' && (
           <motion.button
             type="button"
             onClick={() => setChatDock(true)}

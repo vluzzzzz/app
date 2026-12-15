@@ -1,4 +1,11 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import type { Route } from '../App'
 import { call, type BropRanking, type BropStatus } from '../lib/social'
@@ -16,17 +23,33 @@ import {
   type BropInput,
   type SimState,
 } from '../features/brop/engine'
-import { drawScene, paletteFor, type Visual } from '../features/brop/render'
-import { Avatar, GhostButton, PrimaryButton } from '../features/social/ui'
-import { BrodIcon, ChevronLeft, LockIcon, FileTextIcon } from '../components/ui/Icons'
+import {
+  drawScene,
+  scenarioForScore,
+  type ScenarioId,
+  type Visual,
+} from '../features/brop/render'
+import { createDemoState, demoControl } from '../features/brop/demo'
+import { Avatar } from '../features/social/ui'
+import {
+  BrodIcon,
+  ChevronLeft,
+  CloseIcon,
+  FileTextIcon,
+  LockIcon,
+  SettingsIcon,
+  UserIcon,
+} from '../components/ui/Icons'
 
-type Phase = 'gate' | 'ready' | 'playing' | 'over'
+type Phase = 'menu' | 'playing' | 'over'
+type Panel = 'none' | 'ranking' | 'characters' | 'settings' | 'gate'
 type Category = 'global' | 'local' | 'university'
 
 type FinishResponse = {
   verified: boolean
   reason: string
   score: number
+  collectibles?: number
   reward: number
   best: number
   month_best: number
@@ -39,33 +62,37 @@ const CATS: { id: Category; label: string }[] = [
   { id: 'university', label: 'Universidad' },
 ]
 
+const DEMO_SCENARIOS: ScenarioId[] = ['sky', 'notebook', 'sunset', 'space']
+
 const seasonLabel = (season: string) => {
   const [y, m] = season.split('-').map(Number)
   if (!y || !m) return season
   return new Date(y, m - 1, 1).toLocaleDateString('es-CL', { month: 'long', year: 'numeric' })
 }
 
-const REASONS: Record<string, string> = {
-  PUNTUACION: 'La puntuación no coincide con la simulación.',
-  DURACION: 'La duración de la partida no es válida.',
-  COLISION: 'El final de la partida no coincide con la simulación.',
-  MOVIMIENTOS: 'Se registraron demasiados movimientos.',
-  TIEMPO: 'El tiempo de la partida no coincide con el servidor.',
-  RED: 'No se pudo validar la partida. No se acreditaron Brods.',
-  SIN_SESION: 'La partida no tenía sesión de servidor.',
-}
+const emptyVisual = (axisX = -42): Visual => ({
+  t: 0,
+  phase: 0,
+  scroll: 0,
+  jumpStarted: 0,
+  hitStarted: 0,
+  moving: false,
+  axisX,
+})
 
 /**
  * Brop: minijuego académico con economía validada en servidor.
- * La partida empieza siempre de cero; el servidor entrega la semilla y valida
- * la reconstrucción determinista antes de acreditar Brods.
+ *
+ * El menú ejecuta una demostración con el motor real (sin puntuación ni
+ * recompensas). El servidor entrega la semilla y reconstruye la partida antes
+ * de acreditar Brods, incluidos los coleccionables de las plataformas.
  */
 export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   const storeBrop = useSocial((s) => s.brop)
   const [server, setServer] = useState<BropStatus | null>(storeBrop)
-  const [phase, setPhase] = useState<Phase>(() => (storeBrop?.unlocked ? 'ready' : 'gate'))
+  const [phase, setPhase] = useState<Phase>('menu')
+  const [panel, setPanel] = useState<Panel>('none')
   const [liveScore, setLiveScore] = useState(0)
-  const [liveReward, setLiveReward] = useState(0)
   const [milestone, setMilestone] = useState<{ id: number; delta: number } | null>(null)
   const [result, setResult] = useState<FinishResponse | null>(null)
   const [record, setRecord] = useState<number>(() => {
@@ -78,14 +105,20 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   const [cat, setCat] = useState<Category>('global')
   const [ranking, setRanking] = useState<BropRanking | null>(null)
   const [starting, setStarting] = useState(false)
+  const [showControls, setShowControls] = useState(true)
   const startingRef = useRef(false)
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const stateRef = useRef<SimState>(createState(1))
-  const visRef = useRef<Visual>({ t: 0, phase: 0, scroll: 0, jumpStarted: 0, hitStarted: 0, moving: false })
+  const visRef = useRef<Visual>(emptyVisual())
+  const demoStateRef = useRef<SimState>(createDemoState())
+  const demoVisRef = useRef<Visual>(emptyVisual())
+  const demoScenarioRef = useRef<ScenarioId>('sky')
   const inputsRef = useRef<BropInput[]>([])
   const sessionRef = useRef<{ id: string; seed: number } | null>(null)
   const phaseRef = useRef<Phase>(phase)
+  const panelRef = useRef<Panel>(panel)
+  const unlockedRef = useRef(false)
   const finishedRef = useRef(false)
   const recordRef = useRef(record)
   const catRef = useRef<Category>(cat)
@@ -96,35 +129,54 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     phaseRef.current = phase
   }, [phase])
   useEffect(() => {
+    panelRef.current = panel
+  }, [panel])
+  useEffect(() => {
     recordRef.current = record
   }, [record])
   useEffect(() => {
     catRef.current = cat
   }, [cat])
+  useEffect(() => {
+    unlockedRef.current = !!server?.unlocked
+  }, [server])
 
   const draw = useCallback(() => {
     const c = canvasRef.current
     const ctx = c?.getContext('2d')
-    if (!ctx) return
-    const dark = document.documentElement.classList.contains('dark')
-    drawScene(ctx, stateRef.current, visRef.current, paletteFor(dark))
+    if (!c || !ctx) return
+    const rect = c.getBoundingClientRect()
+    if (rect.width < 2 || rect.height < 2) return
+    const dpr = Math.min(2, window.devicePixelRatio || 1)
+    const vp = { width: rect.width, height: rect.height, dpr }
+    if (phaseRef.current === 'playing' || phaseRef.current === 'over') {
+      drawScene(ctx, stateRef.current, visRef.current, scenarioForScore(stateRef.current.score), vp)
+    } else {
+      drawScene(ctx, demoStateRef.current, demoVisRef.current, demoScenarioRef.current, vp)
+    }
   }, [])
 
-  // Lienzo nítido en pantallas retina, siempre en coordenadas 720 × 290.
+  // Lienzo nítido y adaptable: el tamaño real lo dicta el contenedor.
   useEffect(() => {
     const c = canvasRef.current
     if (!c) return
     const resize = () => {
+      const rect = c.getBoundingClientRect()
       const dpr = Math.min(2, window.devicePixelRatio || 1)
-      c.width = Math.round(WORLD.w * dpr)
-      c.height = Math.round(WORLD.h * dpr)
-      const ctx = c.getContext('2d')
-      ctx?.setTransform(dpr, 0, 0, dpr, 0, 0)
+      c.width = Math.max(1, Math.round(rect.width * dpr))
+      c.height = Math.max(1, Math.round(rect.height * dpr))
       draw()
     }
     resize()
+    const ro = new ResizeObserver(resize)
+    ro.observe(c)
     window.addEventListener('resize', resize)
-    return () => window.removeEventListener('resize', resize)
+    window.addEventListener('orientationchange', resize)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', resize)
+      window.removeEventListener('orientationchange', resize)
+    }
   }, [draw])
 
   const loadRanking = useCallback(async (category: Category) => {
@@ -132,23 +184,89 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     if (r) setRanking(r)
   }, [])
 
+  const refreshStatus = useCallback(async () => {
+    const st = await attempt(() => call<BropStatus>('bropStatus'))
+    if (!st) return null
+    setServer(st)
+    useSocial.getState().setBrop(st)
+    return st
+  }, [])
+
   useEffect(() => {
     void loadRanking('global')
-    void (async () => {
-      const st = await attempt(() => call<BropStatus>('bropStatus'))
-      if (!st) return
-      setServer(st)
-      useSocial.getState().setBrop(st)
-      if (st.unlocked) setPhase((p) => (p === 'gate' ? 'ready' : p))
-    })()
-  }, [loadRanking])
+    void refreshStatus()
+  }, [loadRanking, refreshStatus])
 
-  // Si el estado global llega después (boot de la app), destraba la pantalla.
   useEffect(() => {
     if (!storeBrop) return
     setServer((prev) => prev ?? storeBrop)
-    if (storeBrop.unlocked) setPhase((p) => (p === 'gate' ? 'ready' : p))
   }, [storeBrop])
+
+  useEffect(() => {
+    if (panel === 'ranking') void loadRanking(cat)
+  }, [panel, cat, loadRanking])
+
+  // La demo corre en el menú, incluso si Brop todavía está bloqueado.
+  useEffect(() => {
+    if (phase !== 'menu') return
+    let raf = 0
+    let last = performance.now()
+    let acc = 0
+    let scenAt = 0
+    let scenIndex = 0
+    let deadSince = 0
+    const step = 1 / 120
+    const loop = (now: number) => {
+      if (document.hidden) {
+        last = now
+        raf = requestAnimationFrame(loop)
+        return
+      }
+      let dt = (now - last) / 1000
+      last = now
+      dt = Math.min(dt, 0.1)
+      acc += dt
+      let s = demoStateRef.current
+      if (s.dead) {
+        if (!deadSince) deadSince = now
+        if (now - deadSince > 850) {
+          demoStateRef.current = createDemoState()
+          demoVisRef.current = emptyVisual()
+          s = demoStateRef.current
+          deadSince = 0
+          // El ciclo de escenarios sigue su propio ritmo: no vuelve a empezar
+          // cada vez que la demo choca.
+          acc = 0
+        }
+      } else {
+        while (acc >= step && !s.dead) {
+          demoControl(s)
+          advance(s, step)
+          acc -= step
+        }
+      }
+
+      const v = demoVisRef.current
+      v.t += dt
+      v.phase += dt * (s.speed > 550 ? 19 : 11)
+      v.moving = !s.dead
+      if (v.moving) v.scroll += (s.speed > 550 ? 440 : 165) * dt
+      if (!s.grounded) v.axisX += (WORLD.playerX - v.axisX) * Math.min(1, dt * 12)
+      else if (v.moving) v.axisX = Math.max(-45, v.axisX - (s.speed > 550 ? 440 : 165) * dt)
+
+      // En el menú los escenarios cambian cada pocos segundos.
+      scenAt += dt
+      if (scenAt >= 5) {
+        scenAt = 0
+        scenIndex = (scenIndex + 1) % DEMO_SCENARIOS.length
+        demoScenarioRef.current = DEMO_SCENARIOS[scenIndex]
+      }
+      draw()
+      raf = requestAnimationFrame(loop)
+    }
+    raf = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(raf)
+  }, [phase, draw])
 
   const finishRun = useCallback(
     async (s: SimState) => {
@@ -157,6 +275,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       const duration = Math.round(s.t * 1000)
       const score = Math.floor(s.score)
       const inputs = inputsRef.current
+      const collectibles = s.collected
       phaseRef.current = 'over'
       setPhase('over')
 
@@ -171,14 +290,14 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
 
       const sess = sessionRef.current
       if (!sess) {
-        setResult({ verified: false, reason: 'SIN_SESION', score, reward: 0, best: localBest, month_best: 0, season: '' })
+        setResult({ verified: false, reason: 'SIN_SESION', score, collectibles, reward: 0, best: localBest, month_best: 0, season: '' })
         return
       }
       const r = await attempt(() =>
-        call<FinishResponse>('bropFinish', { session: sess.id, score, duration, inputs }),
+        call<FinishResponse>('bropFinish', { session: sess.id, score, duration, inputs, collectibles }),
       )
       if (!r) {
-        setResult({ verified: false, reason: 'RED', score, reward: 0, best: localBest, month_best: 0, season: '' })
+        setResult({ verified: false, reason: 'RED', score, collectibles, reward: 0, best: localBest, month_best: 0, season: '' })
         return
       }
       setResult(r)
@@ -189,7 +308,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     [loadRanking],
   )
 
-  // Bucle de la partida: paso fijo 1/120 s; el render va aparte y no toca físicas.
+  // Partida real: paso fijo 1/120 s; el render va aparte.
   useEffect(() => {
     if (phase !== 'playing') return
     let raf = 0
@@ -199,7 +318,6 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     const step = 1 / 120
     const loop = (now: number) => {
       const s = stateRef.current
-      // Pestaña suspendida: no se acumula tiempo ni puntuación.
       if (document.hidden) {
         last = now
         raf = requestAnimationFrame(loop)
@@ -218,6 +336,8 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       v.phase += dt * (s.speed > 550 ? 19 : 11)
       v.moving = !s.dead && s.t > 0
       if (v.moving) v.scroll += (s.speed > 550 ? 440 : 165) * dt
+      if (!s.grounded) v.axisX += (WORLD.playerX - v.axisX) * Math.min(1, dt * 12)
+      else if (v.moving) v.axisX = Math.max(-45, v.axisX - (s.speed > 550 ? 440 : 165) * dt)
 
       if (s.dead) {
         if (!v.hitStarted) v.hitStarted = s.t
@@ -225,7 +345,6 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
         void finishRun(s)
         return
       }
-      // Se dibuja en cada frame; solo el HUD se actualiza a menor frecuencia.
       draw()
       if (now - hudAt > 70) {
         hudAt = now
@@ -235,11 +354,10 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
         if (rw !== liveRewardRef.current) {
           const delta = rw - liveRewardRef.current
           liveRewardRef.current = rw
-          setLiveReward(rw)
           if (delta > 0) {
             if (milestoneTimer.current) window.clearTimeout(milestoneTimer.current)
             setMilestone({ id: now, delta })
-            milestoneTimer.current = window.setTimeout(() => setMilestone(null), 1400)
+            milestoneTimer.current = window.setTimeout(() => setMilestone(null), 1100)
           }
         }
       }
@@ -254,13 +372,10 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     startingRef.current = true
     setStarting(true)
     try {
-      let st = useSocial.getState().brop
-      if (!st) {
-        st = await attempt(() => call<BropStatus>('bropStatus'))
-        if (st) useSocial.getState().setBrop(st)
-      }
+      let st = useSocial.getState().brop ?? server
+      if (!st) st = await refreshStatus()
       if (!st?.unlocked) {
-        setPhase('gate')
+        setPanel('gate')
         return
       }
       const s = await attempt(
@@ -272,15 +387,16 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
         return
       }
       stateRef.current = createState(Number(s.seed))
-      visRef.current = { t: 0, phase: 0, scroll: 0, jumpStarted: 0, hitStarted: 0, moving: true }
+      visRef.current = emptyVisual(10)
       inputsRef.current = []
       sessionRef.current = { id: s.session, seed: Number(s.seed) }
       finishedRef.current = false
       liveRewardRef.current = 0
       setLiveScore(0)
-      setLiveReward(0)
       setMilestone(null)
       setResult(null)
+      setPanel('none')
+      setShowControls(true)
       draw()
       phaseRef.current = 'playing'
       setPhase('playing')
@@ -288,7 +404,18 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       startingRef.current = false
       setStarting(false)
     }
-  }, [draw])
+  }, [draw, refreshStatus, server])
+
+  const goMenu = useCallback(() => {
+    demoStateRef.current = createDemoState()
+    demoVisRef.current = emptyVisual()
+    demoScenarioRef.current = 'sky'
+    setPanel('none')
+    setResult(null)
+    setLiveScore(0)
+    phaseRef.current = 'menu'
+    setPhase('menu')
+  }, [])
 
   const doJump = useCallback(() => {
     const s = stateRef.current
@@ -296,6 +423,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     jump(s)
     visRef.current.jumpStarted = s.t
     inputsRef.current.push({ t: s.t, type: 'jump' })
+    setShowControls(false)
   }, [])
 
   const doDuck = useCallback((on: boolean) => {
@@ -303,17 +431,27 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     if (phaseRef.current !== 'playing' || s.dead || s.ducking === on) return
     engineDuck(s, on)
     inputsRef.current.push({ t: s.t, type: on ? 'duck' : 'unduck' })
+    setShowControls(false)
   }, [])
 
-  // Teclado: Espacio / ↑ saltar; ↓ agacharse.
+  // Teclado: Espacio / ↑ saltar; ↓ agacharse; Esc cierra paneles.
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
+      if (e.code === 'Escape' && panelRef.current !== 'none') {
+        setPanel('none')
+        return
+      }
       if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'ArrowDown') {
         const target = e.target as HTMLElement | null
         if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return
       }
       if (phaseRef.current !== 'playing') {
-        if ((e.code === 'Space' || e.code === 'Enter') && phaseRef.current === 'ready') {
+        if ((e.code === 'Space' || e.code === 'Enter') && phaseRef.current === 'menu' && panelRef.current === 'none') {
+          e.preventDefault()
+          if (unlockedRef.current) void startRun()
+          else setPanel('gate')
+        }
+        if ((e.code === 'Space' || e.code === 'Enter') && phaseRef.current === 'over') {
           e.preventDefault()
           void startRun()
         }
@@ -338,14 +476,14 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     }
   }, [doDuck, doJump, startRun])
 
-  // Gesto táctil: deslizar arriba salta; deslizar abajo se agacha un momento.
+  // Gesto táctil: deslizar arriba salta; abajo se agacha un momento.
   const swipeRef = useRef<{ y: number; id: number } | null>(null)
-  const onPointerDown = (e: React.PointerEvent) => {
+  const onPointerDown = (e: ReactPointerEvent) => {
     if (phaseRef.current !== 'playing') return
     swipeRef.current = { y: e.clientY, id: e.pointerId }
     ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
   }
-  const onPointerMove = (e: React.PointerEvent) => {
+  const onPointerMove = (e: ReactPointerEvent) => {
     const sw = swipeRef.current
     if (!sw || sw.id !== e.pointerId || phaseRef.current !== 'playing') return
     const dy = e.clientY - sw.y
@@ -358,7 +496,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       window.setTimeout(() => doDuck(false), 420)
     }
   }
-  const onPointerUp = (e: React.PointerEvent) => {
+  const onPointerUp = (e: ReactPointerEvent) => {
     const sw = swipeRef.current
     swipeRef.current = null
     if (!sw || sw.id !== e.pointerId || phaseRef.current !== 'playing') return
@@ -371,209 +509,387 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   }
 
   const unlocked = !!server?.unlocked
-  const balance = useSocial((s) => (s.wallet ? s.wallet.promo + s.wallet.earned : 0))
-  const monthBest = server?.month_best ?? 0
+  const balance = useSocial((s) => (s.wallet ? s.wallet.promo + s.wallet.earned : server?.balance ?? 0))
+  const season = server?.season ?? ''
   const best = Math.max(server?.best ?? 0, record)
-
-  // Al cambiar de categoría se pide el ranking correspondiente.
-  useEffect(() => {
-    void loadRanking(cat)
-  }, [cat, loadRanking])
+  const darkStage = phase === 'playing' && scenarioForScore(liveScore) === 'space'
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-[1120px] px-4 pb-28 pt-4 lg:px-8 lg:pb-12 lg:pt-7">
-        <header className="mb-4 flex items-center gap-3">
+    <div
+      className="relative h-full w-full touch-none select-none overflow-hidden bg-[#FAF9F5]"
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={() => (swipeRef.current = null)}
+    >
+      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
+
+      {/* Saldo siempre arriba a la derecha. */}
+      <div className="pointer-events-none absolute right-4 top-4 z-30 flex items-center gap-1.5 rounded-full bg-white/65 px-3 py-1.5 text-[13px] font-semibold tabular-nums text-ink backdrop-blur-sm dark:bg-black/35 sm:right-6 sm:top-6">
+        <BrodIcon className="h-4 w-4" />
+        {balance}
+      </div>
+
+      <AnimatePresence>
+        {phase === 'menu' && (
+          <motion.div
+            key="menu"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.25 }}
+            className="absolute inset-0 z-10"
+          >
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#FAF9F5]/60 via-[#FAF9F5]/30 to-[#FAF9F5]/85 dark:from-black/50 dark:via-black/25 dark:to-black/75" />
+            <div className="relative flex h-full flex-col items-center justify-center px-6 pb-20 pt-14 sm:pb-10">
+              <h1 className="text-[64px] font-bold lowercase leading-none tracking-[-0.075em] text-ink drop-shadow-[0_1px_0_rgba(255,255,255,0.35)] sm:text-[80px]">
+                brop
+              </h1>
+              <p className="mt-1 text-[11px] font-semibold uppercase tracking-[0.28em] text-ink/45">
+                apuntes en movimiento
+              </p>
+
+              <button
+                type="button"
+                onClick={() => (unlocked ? void startRun() : setPanel('gate'))}
+                disabled={starting}
+                aria-label={unlocked ? 'Jugar' : 'Desbloquear Brop'}
+                className="group mt-8 flex flex-col items-center gap-2.5 outline-none disabled:opacity-60"
+              >
+                <span className="flex h-[74px] w-[74px] items-center justify-center rounded-full bg-ink text-surface shadow-[0_16px_36px_-16px_rgba(0,0,0,0.55)] transition-transform duration-200 group-hover:scale-[1.04] group-active:scale-95 group-focus-visible:ring-2 group-focus-visible:ring-ink/30 group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-transparent">
+                  {unlocked ? <PlayGlyph className="ml-1 h-8 w-8" /> : <LockIcon className="h-7 w-7" />}
+                </span>
+                <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-ink/60">
+                  {starting ? 'preparando' : unlocked ? 'jugar' : 'desbloquear'}
+                </span>
+              </button>
+
+              <nav className="mt-7 flex items-center gap-2 sm:gap-3">
+                <MenuLink icon={<RankGlyph className="h-[18px] w-[18px]" />} label="Ranking" onClick={() => setPanel('ranking')} />
+                <MenuLink icon={<UserIcon className="h-[18px] w-[18px]" />} label="Personajes" onClick={() => setPanel('characters')} />
+                <MenuLink icon={<SettingsIcon className="h-[18px] w-[18px]" />} label="Configuración" onClick={() => setPanel('settings')} />
+              </nav>
+
+              <div className="absolute inset-x-5 bottom-28 flex items-end justify-between text-[11.5px] font-medium text-ink/50 sm:inset-x-8 sm:bottom-8">
+                <span className="tabular-nums">Récord personal {best}</span>
+                <span className="text-right">{season ? `Temporada ${seasonLabel(season)}` : 'Temporada actual'}</span>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* HUD de partida. */}
+      {phase === 'playing' && (
+        <>
+          <div className="pointer-events-none absolute left-4 top-4 z-20 sm:left-7 sm:top-6">
+            <div className={`text-[30px] font-bold leading-none tabular-nums sm:text-[38px] ${darkStage ? 'text-white' : 'text-ink'}`}>
+              {String(liveScore).padStart(5, '0')}
+            </div>
+            <div className={`mt-1 text-[11px] font-medium tabular-nums ${darkStage ? 'text-white/55' : 'text-ink/45'}`}>récord {best}</div>
+          </div>
+
+          <AnimatePresence>
+            {milestone && (
+              <motion.div
+                key={milestone.id}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -14 }}
+                transition={{ duration: 0.26, ease: 'easeOut' }}
+                className={`pointer-events-none absolute left-1/2 top-[18%] z-20 flex -translate-x-1/2 items-center gap-1.5 ${darkStage ? 'text-white' : 'text-ink'}`}
+              >
+                <BrodIcon className="h-5 w-5" />
+                <span className="text-[17px] font-bold tabular-nums">+{milestone.delta} Brods</span>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {showControls && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-28 flex justify-center sm:bottom-8">
+              <p className="rounded-full bg-white/50 px-3 py-1 text-[11px] font-medium text-ink/55 backdrop-blur-sm dark:bg-black/30">
+                Espacio / ↑ saltar · ↓ agacharse · desliza en el celular
+              </p>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Fin de partida. */}
+      <AnimatePresence>
+        {phase === 'over' && result && (
+          <motion.div
+            key="over"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 z-20 flex items-center justify-center bg-[#FAF9F5]/72 px-6 backdrop-blur-[2px] dark:bg-black/65"
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 12, scale: 0.985 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={SPRING.soft}
+              className="flex w-full max-w-[340px] flex-col items-center text-center"
+            >
+              <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-ink/40">partida terminada</p>
+              <p className="mt-2 text-[54px] font-bold leading-none tabular-nums text-ink">{result.score}</p>
+              <p className="mt-1 text-[12px] font-medium tabular-nums text-ink/45">récord personal {result.best}</p>
+              <div className="mt-5 flex items-center gap-2 text-ink">
+                <BrodIcon className="h-6 w-6" />
+                <span className="text-[24px] font-bold tabular-nums">+{result.reward} Brods</span>
+              </div>
+              <div className="mt-7 flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => void startRun()}
+                  disabled={starting}
+                  className="rounded-full bg-ink px-5 py-2.5 text-[13px] font-semibold text-surface transition-transform active:scale-95 disabled:opacity-60"
+                >
+                  {starting ? 'Preparando…' : 'Jugar otra vez'}
+                </button>
+                <button
+                  type="button"
+                  onClick={goMenu}
+                  className="rounded-full px-5 py-2.5 text-[13px] font-semibold text-ink/60 transition-colors hover:bg-ink/[0.06] hover:text-ink"
+                >
+                  Menú
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {panel !== 'none' && (
+          <BropPanel key={panel} panel={panel} onClose={() => setPanel('none')}>
+            {panel === 'ranking' && (
+              <Ranking cat={cat} setCat={setCat} ranking={ranking} />
+            )}
+            {panel === 'characters' && <Characters />}
+            {panel === 'settings' && <Settings />}
+            {panel === 'gate' && (
+              <Gate
+                server={server}
+                balance={balance}
+                onRetry={async () => {
+                  const st = await refreshStatus()
+                  if (st?.unlocked) setPanel('none')
+                }}
+                onMaterial={() => navigate({ name: 'pautas' })}
+              />
+            )}
+          </BropPanel>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
+
+function PlayGlyph({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path d="M8 5.2 20 12 8 18.8Z" />
+    </svg>
+  )
+}
+
+function RankGlyph({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M7 4h10v4.5a5 5 0 0 1-10 0z" />
+      <path d="M7 5.5H4.5V8a3 3 0 0 0 3.2 3M17 5.5h2.5V8a3 3 0 0 1-3.2 3" />
+      <path d="M12 13.5V18M8.5 21h7M9.5 18h5" />
+    </svg>
+  )
+}
+
+function MenuLink({ icon, label, onClick }: { icon: ReactNode; label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex min-w-[84px] flex-col items-center gap-1.5 rounded-2xl px-2 py-2 text-ink/60 outline-none transition-colors hover:bg-ink/[0.05] hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/25"
+    >
+      {icon}
+      <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em]">{label}</span>
+    </button>
+  )
+}
+
+function BropPanel({
+  panel,
+  onClose,
+  children,
+}: {
+  panel: Panel
+  onClose: () => void
+  children: ReactNode
+}) {
+  const title = panel === 'ranking' ? 'Ranking' : panel === 'characters' ? 'Personajes' : panel === 'settings' ? 'Configuración' : 'Desbloquear Brop'
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      className="absolute inset-0 z-40 bg-[#FAF9F5]/94 backdrop-blur-md dark:bg-[#0B0D12]/94"
+    >
+      <div className="mx-auto flex h-full w-full max-w-[760px] flex-col px-4 pb-24 pt-4 sm:px-7 sm:pb-8 sm:pt-7">
+        <div className="flex shrink-0 items-center gap-3 pb-4">
           <button
-            onClick={() => navigate({ name: 'brods' })}
-            aria-label="Volver a la billetera"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink/[0.05] text-ink/70 transition-colors hover:bg-ink/[0.09]"
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar"
+            className="flex h-9 w-9 items-center justify-center rounded-full text-ink/55 transition-colors hover:bg-ink/[0.06] hover:text-ink"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
-          <div className="min-w-0 flex-1">
-            <h1 className="text-[26px] font-bold lowercase leading-none tracking-[-0.04em] text-ink">brop</h1>
-            <p className="mt-1 text-[13px] font-medium text-ink/45">
-              Corre, salta y agáchate entre apuntes. {seasonLabel(server?.season ?? '')}
-            </p>
-          </div>
-          <div className="flex items-center gap-1.5 rounded-full bg-ink/[0.05] px-3 py-1.5 text-[13px] font-semibold tabular-nums text-ink">
-            <BrodIcon className="h-4 w-4" />
-            {balance}
-          </div>
-        </header>
-
-        {!unlocked ? (
-          <Gate
-            server={server}
-            balance={balance}
-            onRetry={async () => {
-              const st = await attempt(() => call<BropStatus>('bropStatus'))
-              if (!st) return
-              setServer(st)
-              useSocial.getState().setBrop(st)
-              if (st.unlocked) setPhase('ready')
-            }}
-            onMaterial={() => navigate({ name: 'pautas' })}
-          />
-        ) : (
-          <div className="grid gap-5 lg:grid-cols-12">
-            <div className="lg:col-span-8">
-              <div className="relative w-full select-none overflow-hidden rounded-[22px] bg-[#fbf9f3] shadow-[0_1px_2px_rgba(0,0,0,0.06),0_10px_30px_-16px_rgba(0,0,0,0.25)] ring-1 ring-ink/[0.08]">
-                <canvas
-                  ref={canvasRef}
-                  className="block h-auto w-full touch-none"
-                  style={{ aspectRatio: '720 / 290' }}
-                  onPointerDown={onPointerDown}
-                  onPointerMove={onPointerMove}
-                  onPointerUp={onPointerUp}
-                  onPointerCancel={() => (swipeRef.current = null)}
-                />
-
-                {/* HUD mínimo: logotipo, puntuación, récord y recompensa provisional. */}
-                <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between p-3 sm:p-4">
-                  <span className="text-[15px] font-bold lowercase tracking-[-0.04em] text-ink/70">brop</span>
-                  <div className="text-right">
-                    <div className="text-[22px] font-bold leading-none tabular-nums text-ink sm:text-[26px]">
-                      {String(liveScore).padStart(5, '0')}
-                    </div>
-                    <div className="mt-1 text-[11.5px] font-medium tabular-nums text-ink/45">récord {best}</div>
-                  </div>
-                </div>
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between p-3 sm:p-4">
-                  <span className="text-[11.5px] font-medium text-ink/40">
-                    {phase === 'playing' ? 'Espacio/↑ saltar · ↓ agacharse' : 'Una partida, desde cero'}
-                  </span>
-                  {phase === 'playing' && (
-                    <span className="flex items-center gap-1.5 rounded-full bg-white/70 px-2.5 py-1 text-[12px] font-semibold tabular-nums text-ink/65 backdrop-blur-sm ring-1 ring-ink/[0.06]">
-                      <BrodIcon className="h-3.5 w-3.5" />
-                      {liveReward} provisional
-                    </span>
-                  )}
-                </div>
-
-                <AnimatePresence>
-                  {milestone && (
-                    <motion.div
-                      key={milestone.id}
-                      initial={{ opacity: 0, y: 10, scale: 0.9 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -12, scale: 0.95 }}
-                      transition={SPRING.soft}
-                      className="pointer-events-none absolute left-1/2 top-[30%] flex -translate-x-1/2 items-center gap-2 rounded-full bg-ink px-3.5 py-1.5 text-[14px] font-bold text-surface shadow-lg"
-                    >
-                      <BrodIcon className="h-4 w-4" />+{milestone.delta}
-                      <span className="text-[11px] font-medium opacity-60">provisional</span>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-
-                {phase === 'ready' && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#fbf9f3]/75 p-4 text-center backdrop-blur-[2px]">
-                    <p className="max-w-[360px] text-[14px] font-medium leading-snug text-ink/65">
-                      Esquiva hojas arrugadas, pilas de libros y aviones de papel. Cada 5.000 puntos empiezas a ganar Brods.
-                    </p>
-                    <PrimaryButton onClick={() => void startRun()} disabled={starting}>
-                      {starting ? 'Preparando…' : 'Jugar'}
-                    </PrimaryButton>
-                    <p className="text-[12px] font-medium text-ink/40">
-                      Espacio / ↑ saltar · ↓ agacharse · récord {best}
-                    </p>
-                  </div>
-                )}
-
-                {phase === 'over' && result && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-[#fbf9f3]/82 p-4 backdrop-blur-[2px]">
-                    <motion.div
-                      initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      transition={SPRING.soft}
-                      className="w-full max-w-[360px] rounded-[20px] bg-white p-5 text-center shadow-xl ring-1 ring-ink/[0.08]"
-                    >
-                      <p className="text-[12px] font-semibold uppercase tracking-wide text-ink/40">Partida terminada</p>
-                      <p className="mt-1 text-[34px] font-bold leading-none tabular-nums text-ink">{result.score}</p>
-                      <p className="mt-1 text-[12.5px] font-medium tabular-nums text-ink/45">récord personal {result.best}</p>
-                      <div className="mt-4 flex items-center justify-center gap-2 rounded-2xl bg-ink/[0.04] px-3 py-2.5">
-                        <BrodIcon className="h-5 w-5 text-ink" />
-                        {result.verified ? (
-                          <span className="text-[14px] font-semibold text-ink">
-                            {result.reward > 0 ? `+${result.reward} Brods acreditados` : 'Sin recompensa esta vez'}
-                          </span>
-                        ) : (
-                          <span className="text-[13.5px] font-semibold text-rose-600">
-                            {REASONS[result.reason] ?? 'Partida no válida: no se acreditaron Brods.'}
-                          </span>
-                        )}
-                      </div>
-                      {ranking?.me && (
-                        <p className="mt-2.5 text-[12.5px] font-medium text-ink/45">
-                          Posición mensual: #{ranking.me.rank} · {ranking.me.score} pts
-                        </p>
-                      )}
-                      <div className="mt-4 flex items-center justify-center gap-2">
-                        <GhostButton onClick={() => navigate({ name: 'brods' })}>Billetera</GhostButton>
-                        <PrimaryButton onClick={() => void startRun()} disabled={starting}>
-                          {starting ? 'Preparando…' : 'Jugar otra vez'}
-                        </PrimaryButton>
-                      </div>
-                    </motion.div>
-                  </div>
-                )}
-              </div>
-
-              {/* Controles táctiles discretos (móvil). */}
-              <div className="mt-3 grid grid-cols-2 gap-2 lg:hidden">
-                <button
-                  type="button"
-                  aria-label="Saltar"
-                  onPointerDown={(e) => {
-                    e.preventDefault()
-                    doJump()
-                  }}
-                  disabled={phase !== 'playing'}
-                  className="h-11 rounded-2xl bg-ink/[0.06] text-[13.5px] font-semibold text-ink/70 active:bg-ink/10 disabled:opacity-35"
-                >
-                  Saltar
-                </button>
-                <button
-                  type="button"
-                  aria-label="Agacharse"
-                  onPointerDown={(e) => {
-                    e.preventDefault()
-                    doDuck(true)
-                  }}
-                  onPointerUp={() => doDuck(false)}
-                  onPointerLeave={() => doDuck(false)}
-                  onPointerCancel={() => doDuck(false)}
-                  disabled={phase !== 'playing'}
-                  className="h-11 rounded-2xl bg-ink/[0.06] text-[13.5px] font-semibold text-ink/70 active:bg-ink/10 disabled:opacity-35"
-                >
-                  Agacharse
-                </button>
-              </div>
-
-              <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 px-0.5 text-[12.5px] text-ink/45">
-                <span>
-                  <span className="font-semibold text-ink/60">5.000 pts</span> → +10 Brods
-                </span>
-                <span>
-                  <span className="font-semibold text-ink/60">cada 10.000 pts</span> → +50 Brods
-                </span>
-                <span>Récord del mes: {monthBest}</span>
-              </div>
-            </div>
-
-            <aside className="lg:col-span-4">
-              <Ranking
-                cat={cat}
-                setCat={setCat}
-                ranking={ranking}
-              />
-            </aside>
-          </div>
-        )}
+          <h2 className="text-[20px] font-bold tracking-[-0.02em] text-ink">{title}</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar"
+            className="ml-auto flex h-9 w-9 items-center justify-center rounded-full text-ink/45 transition-colors hover:bg-ink/[0.06] hover:text-ink"
+          >
+            <CloseIcon className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
       </div>
-    </div>
+    </motion.div>
+  )
+}
+
+function Ranking({
+  cat,
+  setCat,
+  ranking,
+}: {
+  cat: Category
+  setCat: (c: Category) => void
+  ranking: BropRanking | null
+}) {
+  const rows = ranking?.rows ?? []
+  return (
+    <section>
+      <div className="flex items-center justify-between gap-3 pb-3">
+        <p className="text-[12.5px] font-medium text-ink/45">{seasonLabel(ranking?.season ?? '')}</p>
+        <div className="flex gap-1 rounded-xl bg-ink/[0.05] p-1">
+          {CATS.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => setCat(c.id)}
+              className={`rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-colors ${
+                cat === c.id ? 'bg-surface text-ink shadow-sm' : 'text-ink/45 hover:text-ink/70'
+              }`}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {rows.length === 0 ? (
+        <p className="py-14 text-center text-[13px] text-ink/40">Todavía no hay puntuaciones verificadas este mes.</p>
+      ) : (
+        <ul className="divide-y divide-ink/[0.06]">
+          {rows.map((r) => (
+            <li
+              key={r.uid}
+              className={`flex items-center gap-3 py-3 ${r.is_me ? '-mx-2 rounded-xl bg-ink/[0.045] px-2' : ''}`}
+            >
+              <span className="w-6 shrink-0 text-right text-[13px] font-bold tabular-nums text-ink/45">{r.rank}</span>
+              <Avatar
+                p={{
+                  avatar: r.avatar,
+                  color: r.color,
+                  nombre: r.nombre,
+                  handle: r.handle,
+                  photo_path: r.photo_path,
+                  marco: r.marco,
+                }}
+                size={32}
+              />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[14px] font-semibold text-ink">
+                  {r.nombre || (r.handle ? `@${r.handle}` : 'Estudiante')}
+                  {r.is_me && <span className="ml-1.5 text-[11px] font-medium text-ink/40">tú</span>}
+                </p>
+                <p className="flex items-center gap-1.5 truncate text-[11.5px] text-ink/40">
+                  {(cat === 'global' || cat === 'local') && r.pais && (
+                    <img src={flagUrl(r.pais)} alt="" className="h-3 rounded-[2px]" />
+                  )}
+                  {cat === 'university' ? (r.handle ? `@${r.handle}` : '') : r.universidad ?? ''}
+                </p>
+              </div>
+              <span className="shrink-0 text-[14px] font-bold tabular-nums text-ink">{r.score}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-4 text-[11.5px] leading-snug text-ink/40">
+        Cuenta la mejor partida individual de cada estudiante en el mes. Solo entran partidas verificadas.
+      </p>
+    </section>
+  )
+}
+
+function Characters() {
+  return (
+    <section>
+      <p className="pb-4 text-[13px] leading-snug text-ink/50">
+        Brody corre con su silueta original. Las personalizaciones cosméticas llegarán más adelante y nunca cambiarán la física, el salto ni las colisiones.
+      </p>
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+        <div className="rounded-2xl border border-ink/[0.10] bg-ink/[0.035] p-4">
+          <div className="flex h-20 items-center justify-center">
+            <span className="h-10 w-16 rounded-[22px] bg-ink" />
+          </div>
+          <p className="mt-3 text-[13.5px] font-semibold text-ink">Brody</p>
+          <p className="text-[11.5px] text-ink/40">En uso</p>
+        </div>
+        {['Skate', 'Bicicleta', 'Scooter', 'Avión de papel', 'Color', 'Expresiones'].map((name) => (
+          <div key={name} className="rounded-2xl border border-ink/[0.06] p-4 opacity-55">
+            <div className="flex h-20 items-center justify-center">
+              <LockIcon className="h-6 w-6 text-ink/30" />
+            </div>
+            <p className="mt-3 text-[13.5px] font-semibold text-ink/60">{name}</p>
+            <p className="text-[11.5px] text-ink/35">Próximamente</p>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function Settings() {
+  return (
+    <section className="space-y-5">
+      <div>
+        <h3 className="text-[13px] font-semibold text-ink">Controles</h3>
+        <ul className="mt-2 space-y-1.5 text-[13px] text-ink/55">
+          <li><b className="font-semibold text-ink/75">Espacio</b> o <b className="font-semibold text-ink/75">↑</b> para saltar.</li>
+          <li><b className="font-semibold text-ink/75">↓</b> para agacharse y esquivar aviones.</li>
+          <li>En el celular, desliza hacia arriba o hacia abajo.</li>
+        </ul>
+      </div>
+      <div>
+        <h3 className="text-[13px] font-semibold text-ink">Recompensas</h3>
+        <ul className="mt-2 space-y-1.5 text-[13px] text-ink/55">
+          <li>+10 Brods al llegar a 5.000 puntos.</li>
+          <li>+50 Brods por cada 10.000 puntos.</li>
+          <li>Cada Brod de una plataforma vale 1 Brod adicional.</li>
+        </ul>
+      </div>
+      <div>
+        <h3 className="text-[13px] font-semibold text-ink">Demostración</h3>
+        <p className="mt-2 text-[13px] leading-snug text-ink/55">
+          El fondo del menú es una partida automática. Cambia de escenario cada pocos segundos y no genera puntuación ni Brods.
+        </p>
+      </div>
+    </section>
   )
 }
 
@@ -591,43 +907,41 @@ function Gate({
   const req = server?.requirement ?? 500
   const progress = Math.min(100, Math.round((balance / req) * 100))
   return (
-    <div className="mx-auto mt-6 max-w-[520px] rounded-[24px] bg-white p-6 shadow-[0_1px_2px_rgba(0,0,0,0.05),0_12px_30px_-18px_rgba(0,0,0,0.25)] ring-1 ring-ink/[0.08]">
+    <section className="mx-auto max-w-[520px]">
       <div className="flex items-center gap-3">
-        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-ink/[0.05] text-ink/70">
+        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-ink/[0.06] text-ink/65">
           <LockIcon className="h-5 w-5" />
         </span>
         <div>
-          <h2 className="text-[19px] font-bold tracking-[-0.02em] text-ink">Brop está bloqueado</h2>
-          <p className="text-[13px] text-ink/45">El desbloqueo es permanente y no descuenta Brods.</p>
+          <h3 className="text-[18px] font-bold tracking-[-0.02em] text-ink">Brop está bloqueado</h3>
+          <p className="text-[12.5px] text-ink/45">El desbloqueo es permanente y no descuenta Brods.</p>
         </div>
       </div>
 
       <div className="mt-5 space-y-3">
-        <div className="rounded-2xl bg-ink/[0.035] p-4">
+        <div className="rounded-2xl bg-ink/[0.04] p-4">
           <div className="flex items-baseline justify-between gap-3">
-            <span className="text-[14px] font-semibold text-ink">Tener {req} Brods de saldo</span>
-            <span className="text-[12.5px] font-medium tabular-nums text-ink/50">
-              {balance}/{req}
-            </span>
+            <span className="text-[13.5px] font-semibold text-ink">Tener {req} Brods de saldo</span>
+            <span className="text-[12.5px] font-medium tabular-nums text-ink/50">{balance}/{req}</span>
           </div>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink/[0.08]">
             <div className="h-full rounded-full bg-ink/70" style={{ width: `${progress}%` }} />
           </div>
-          <p className="mt-2 text-[12px] text-ink/40">Es un requisito de acceso: no se te cobra nada.</p>
+          <p className="mt-2 text-[11.5px] text-ink/40">Es un requisito de acceso: no se te cobra nada.</p>
         </div>
 
-        <div className="rounded-2xl bg-ink/[0.035] p-4">
+        <div className="rounded-2xl bg-ink/[0.04] p-4">
           <div className="flex items-start gap-2.5">
             <FileTextIcon className="mt-0.5 h-4 w-4 shrink-0 text-ink/50" />
             <div>
-              <p className="text-[14px] font-semibold text-ink">O tener un documento aprobado en Material</p>
+              <p className="text-[13.5px] font-semibold text-ink">O tener un documento aprobado en Material</p>
               <p className="mt-1 text-[12.5px] leading-snug text-ink/45">
                 Los documentos pendientes o rechazados no cuentan. Publica uno válido y el acceso se activa solo.
               </p>
               <button
                 type="button"
                 onClick={onMaterial}
-                className="mt-2 text-[13px] font-semibold text-ink underline-offset-2 hover:underline"
+                className="mt-2 text-[12.5px] font-semibold text-ink underline-offset-2 hover:underline"
               >
                 Ir a Material
               </button>
@@ -637,89 +951,15 @@ function Gate({
       </div>
 
       <div className="mt-5 flex items-center justify-between gap-3">
-        <p className="text-[12.5px] text-ink/40">Cumpli cualquiera de las dos condiciones.</p>
-        <PrimaryButton onClick={() => void onRetry()}>Revisar acceso</PrimaryButton>
+        <p className="text-[12px] text-ink/40">Cumple cualquiera de las dos condiciones.</p>
+        <button
+          type="button"
+          onClick={() => void onRetry()}
+          className="rounded-full bg-ink px-4 py-2 text-[12.5px] font-semibold text-surface active:scale-95"
+        >
+          Revisar acceso
+        </button>
       </div>
-    </div>
-  )
-}
-
-const Ranking = memo(function Ranking({
-  cat,
-  setCat,
-  ranking,
-}: {
-  cat: Category
-  setCat: (c: Category) => void
-  ranking: BropRanking | null
-}) {
-  const rows = ranking?.rows ?? []
-  return (
-    <section>
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-[15px] font-bold tracking-[-0.01em] text-ink">Ranking mensual</h2>
-        <span className="text-[12px] font-medium text-ink/40">{seasonLabel(ranking?.season ?? '')}</span>
-      </div>
-      <div className="mt-2 flex gap-1 rounded-xl bg-ink/[0.04] p-1">
-        {CATS.map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            onClick={() => setCat(c.id)}
-            className={`flex-1 rounded-lg py-1.5 text-[12.5px] font-semibold transition-colors ${
-              cat === c.id ? 'bg-white text-ink shadow-sm' : 'text-ink/45 hover:text-ink/70'
-            }`}
-          >
-            {c.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="mt-2">
-        {rows.length === 0 ? (
-          <p className="py-8 text-center text-[13px] text-ink/40">Todavía no hay puntuaciones verificadas este mes.</p>
-        ) : (
-          <ul className="divide-y divide-ink/[0.06]">
-            {rows.map((r) => (
-              <li
-                key={r.uid}
-                className={`flex items-center gap-2.5 py-2.5 ${r.is_me ? 'rounded-xl bg-ink/[0.035] px-2 -mx-2' : ''}`}
-              >
-                <span className="w-5 shrink-0 text-right text-[12.5px] font-bold tabular-nums text-ink/45">{r.rank}</span>
-                <Avatar
-                  p={{
-                    avatar: r.avatar,
-                    color: r.color,
-                    nombre: r.nombre,
-                    handle: r.handle,
-                    photo_path: r.photo_path,
-                    marco: r.marco,
-                  }}
-                  size={30}
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13.5px] font-semibold text-ink">
-                    {r.nombre || (r.handle ? `@${r.handle}` : 'Estudiante')}
-                    {r.is_me && <span className="ml-1.5 text-[11px] font-medium text-ink/40">tú</span>}
-                  </p>
-                  <p className="flex items-center gap-1.5 truncate text-[11.5px] text-ink/40">
-                    {(cat === 'global' || cat === 'local') && r.pais && (
-                      <img src={flagUrl(r.pais)} alt="" className="h-3 rounded-[2px]" />
-                    )}
-                    {cat === 'global' && r.universidad ? r.universidad : cat === 'local' && r.universidad ? r.universidad : ''}
-                    {cat === 'university' && r.handle ? `@${r.handle}` : ''}
-                  </p>
-                </div>
-                <span className="shrink-0 text-[13px] font-bold tabular-nums text-ink">{r.score}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      <p className="mt-3 text-[11.5px] leading-snug text-ink/40">
-        Cuenta la mejor partida individual de cada estudiante en el mes. Solo entran partidas verificadas.
-      </p>
     </section>
   )
-})
+}

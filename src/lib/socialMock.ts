@@ -2,7 +2,7 @@
 // poder ver y probar la comunidad sin Supabase. Nunca entra al build de producción
 // (social.ts solo lo importa si import.meta.env.DEV).
 import { SocialError, type LedgerItem, type MyProfile, type Offer, type PublicProfile } from './social'
-import { bropReward, validateRun, type BropInput } from '../features/brop/engine'
+import { bropTotalReward, validateRun, type BropInput } from '../features/brop/engine'
 
 const ME = 'yo'
 const U = 'Universidad de Tarapacá'
@@ -158,7 +158,7 @@ const bropPayload = () => ({
   best: bropState.best,
   month_best: bropState.month_best,
   season: bropState.season,
-  physics_version: 1,
+  physics_version: 3,
 })
 const personalizationPayload = () => ({
   frame: unlocks.frame,
@@ -520,7 +520,7 @@ export async function mockCall(action: string, d: Record<string, unknown>): Prom
       if (!bropState.unlocked) throw new SocialError('BROP_BLOQUEADO')
       const seed = 100000 + (++seq) * 7919
       bropState.active = { id: `mock-${seq}`, seed, started: Date.now() }
-      return { session: bropState.active.id, seed, physics_version: 1, started_at: new Date().toISOString() }
+      return { session: bropState.active.id, seed, physics_version: 3, started_at: new Date().toISOString() }
     }
     case 'bropFinish': {
       if (!bropState.active) throw new SocialError('PARTIDA_YA_CERRADA')
@@ -529,15 +529,16 @@ export async function mockCall(action: string, d: Record<string, unknown>): Prom
       const inputs = (Array.isArray(d.inputs) ? d.inputs : []) as BropInput[]
       const score = Number(d.score ?? 0)
       const duration = Number(d.duration ?? 0)
-      const v = validateRun(active.seed, inputs, score, duration)
+      const collectibles = Number(d.collectibles ?? 0)
+      const v = validateRun(active.seed, inputs, score, duration, collectibles)
       let reward = 0
       if (v.ok) {
-        reward = bropReward(v.replay.score)
+        reward = bropTotalReward(v.replay.score, v.replay.collected)
         if (reward > 0) move(reward, 'earned', 'brop')
         bropState.best = Math.max(bropState.best, v.replay.score)
         bropState.month_best = Math.max(bropState.month_best, v.replay.score)
       }
-      return { verified: v.ok, reason: v.reason, score, reward, best: bropState.best, month_best: bropState.month_best, season: bropState.season }
+      return { verified: v.ok, reason: v.reason, score, collectibles: v.replay.collected, reward, best: bropState.best, month_best: bropState.month_best, season: bropState.season }
     }
     case 'bropRanking': {
       const category = ['global', 'local', 'university'].includes(String(d.category)) ? String(d.category) : 'global'

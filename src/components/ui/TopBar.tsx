@@ -37,6 +37,7 @@ const PAGES: { label: string; route: Route }[] = [
   { label: 'Mensajes', route: { name: 'mensajes' } },
   { label: 'Pautas', route: { name: 'pautas' } },
   { label: 'Brods', route: { name: 'brods' } },
+  { label: 'Brop', route: { name: 'brop' } },
   { label: 'Perfil', route: { name: 'profile' } },
   { label: 'Ajustes', route: { name: 'settings' } },
 ]
@@ -168,7 +169,7 @@ function crumbsOf(route: Route, ctx: { subjects: ReturnType<typeof useAppStore.g
     case 'brods':
       return [home, { label: 'Campus', go: { name: 'campus' } }, { label: 'Billetera' }]
     case 'brop':
-      return [home, { label: 'Campus', go: { name: 'campus' } }, { label: 'Billetera', go: { name: 'brods' } }, { label: 'Brop' }]
+      return [home, { label: 'Brop' }]
     case 'settings':
       return route.section && settingsSection(route.section)
         ? [home, { label: 'Ajustes', go: { name: 'settings' } }, { label: settingsSection(route.section)!.label }]
