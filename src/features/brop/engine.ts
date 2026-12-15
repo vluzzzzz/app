@@ -235,7 +235,7 @@ function overlapsX(box: { x: number; w: number }, p: Platform): boolean {
 const HIT_MARGIN: Record<ObstacleKind, { l: number; r: number; t: number; b: number }> = {
   paper: { l: 0.14, r: 0.12, t: 0.14, b: 0.04 },
   books: { l: 0.06, r: 0.06, t: 0.1, b: 0.03 },
-  plane: { l: 0.2, r: 0.12, t: 0.3, b: 0.26 },
+  plane: { l: 0.2, r: 0.15, t: 0.4, b: 0.2 },
 }
 
 function hits(a: { x: number; y: number; w: number; h: number }, o: Obstacle): boolean {

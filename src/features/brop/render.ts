@@ -145,7 +145,7 @@ function drawXAxis(ctx: CanvasRenderingContext2D, s: SimState, cam: Camera, st: 
     ctx.closePath()
     ctx.fillStyle = st.axes
     ctx.fill()
-    ctx.fillStyle = st.numbers
+    ctx.fillStyle = st.axisY
     ctx.font = 'italic 15px Georgia, "Times New Roman", serif'
     ctx.textAlign = 'right'
     ctx.fillText('x', cam.visibleW - 24, y - 20)
@@ -179,11 +179,12 @@ function drawYAxis(ctx: CanvasRenderingContext2D, vis: Visual, cam: Camera, st: 
   ctx.lineTo(x + 4.5, top + 7)
   ctx.closePath()
   ctx.fill()
-  ctx.fillStyle = st.numbers
+  ctx.fillStyle = st.axisY
   ctx.font = 'italic 14px Georgia, "Times New Roman", serif'
   ctx.textAlign = 'left'
   ctx.textBaseline = 'bottom'
   ctx.fillText('y', x + 7, top + 10)
+  ctx.fillStyle = st.axisY
   ctx.font = '9.5px "Courier New", monospace'
   ctx.textBaseline = 'middle'
   for (let h = 20; h <= 140 + lift; h += 20) {
@@ -615,8 +616,8 @@ export function drawScene(
   //    plana: no lleva pista, solo el eje X sobre el papel.
   const notebook = scene.world === 'notebook'
   if (!notebook) drawTrack(ctx, s, cam)
-  drawXAxis(ctx, s, cam, st, notebook)
-  if (notebook) {
+  drawXAxis(ctx, s, cam, st, true)
+  {
     // El eje Y solo crece si se SALTA desde una estructura (vy < 0 al despegar);
     // correr sobre ella o caerse por el borde no lo mueve. En el aire sigue la
     // altura de Brop hacia abajo y vuelve a su tamaño al tocar el suelo.

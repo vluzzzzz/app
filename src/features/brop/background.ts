@@ -438,12 +438,12 @@ function drawTiled(
   offset: number,
   visibleW: number,
 ) {
-  const shift = ((offset % bgW) + bgW) % bgW
-  const first = Math.floor((offset - bgW) / bgW)
-  const last = Math.ceil((offset + visibleW + bgW) / bgW)
-  for (let k = first; k <= last; k++) {
-    const x = k * bgW - shift
-    if (x > visibleW + 2 || x + bgW < -2) continue
+  // Cada loseta k ocupa [k·bgW − offset, +bgW]. El índice es absoluto, así que
+  // la paridad (qué losetas se reflejan) no cambia mientras el fondo avanza.
+  const first = Math.floor(offset / bgW)
+  for (let k = first; k * bgW - offset < visibleW + 2; k++) {
+    const x = k * bgW - offset
+    if (x + bgW < -2) continue
     ctx.save()
     // Cada loseta se dibuja 1 px más ancha para solaparse con la vecina: sin
     // esto queda una línea fina en la unión.
@@ -457,7 +457,6 @@ function drawTiled(
     }
     ctx.restore()
   }
-  void visibleW
 }
 
 // Notas del cuaderno aprobadas en la versión anterior. Se mantienen porque
