@@ -235,7 +235,7 @@ function overlapsX(box: { x: number; w: number }, p: Platform): boolean {
 const HIT_MARGIN: Record<ObstacleKind, { l: number; r: number; t: number; b: number }> = {
   paper: { l: 0.14, r: 0.12, t: 0.14, b: 0.04 },
   books: { l: 0.06, r: 0.06, t: 0.1, b: 0.03 },
-  plane: { l: 0.32, r: 0.1, t: 0.22, b: 0.18 },
+  plane: { l: 0.2, r: 0.12, t: 0.3, b: 0.26 },
 }
 
 function hits(a: { x: number; y: number; w: number; h: number }, o: Obstacle): boolean {
@@ -273,7 +273,7 @@ function spawn(s: SimState) {
     // Avión C: 210 × 130. Vuela bajo para obligar a agacharse.
     w = 92 + nextRandom(s) * 16
     h = w * (130 / 210)
-    const bottom = 22 + nextRandom(s) * 12
+    const bottom = 16 + nextRandom(s) * 8
     y = WORLD.groundY - bottom - h
     variant = Math.floor(nextRandom(s) * 2)
     // Los planos no pueden cruzarse con una plataforma: el personaje que corre

@@ -83,10 +83,13 @@ export type Visual = {
   moving: boolean
   /** Eje Y: traslación horizontal, sin fundidos. */
   axisX: number
-  /** Altura de apoyo del último salto (0 = suelo, 91 = plataforma). */
+  /** Altura desde la que arrancó el último salto (0 = suelo, 91 = estructura). */
   axisBase: number
-  /** `axisBase` suavizado: el eje Y crece o baja con él, sin saltos bruscos. */
+  /** Cuánto ha crecido el eje Y sobre su tamaño normal, suavizado. */
   axisLift: number
+  /** Estado del cuadro anterior, para detectar el instante del salto. */
+  prevGrounded: boolean
+  prevPy: number
 }
 
 export type Viewport = { width: number; height: number; dpr: number }
@@ -614,9 +617,15 @@ export function drawScene(
   if (!notebook) drawTrack(ctx, s, cam)
   drawXAxis(ctx, s, cam, st, notebook)
   if (notebook) {
-    // El eje Y sigue al salto: normal (desde el suelo) o de estructura.
-    if (s.grounded) vis.axisBase = s.py
-    vis.axisLift += (vis.axisBase - vis.axisLift) * 0.2
+    // El eje Y solo crece si se SALTA desde una estructura (vy < 0 al despegar);
+    // correr sobre ella o caerse por el borde no lo mueve. En el aire sigue la
+    // altura de Brop hacia abajo y vuelve a su tamaño al tocar el suelo.
+    if (s.grounded) vis.axisBase = 0
+    else if (vis.prevGrounded && s.vy < 0) vis.axisBase = vis.prevPy
+    vis.prevGrounded = s.grounded
+    vis.prevPy = s.py
+    const target = s.grounded ? 0 : Math.min(vis.axisBase, Math.max(0, s.py))
+    vis.axisLift += (target - vis.axisLift) * 0.25
     drawYAxis(ctx, vis, cam, st)
   }
   drawPlatforms(ctx, s, vis, st)

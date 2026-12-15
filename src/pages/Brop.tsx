@@ -98,6 +98,8 @@ const emptyVisual = (axisX = -42): Visual => ({
   axisX,
   axisBase: 0,
   axisLift: 0,
+  prevGrounded: true,
+  prevPy: 0,
 })
 
 /** Ajustes del panel de pruebas. Nada de esto se publica ni da Brods. */
@@ -886,7 +888,7 @@ function DebugPanel({
     <div
       onPointerDown={(e) => e.stopPropagation()}
       onPointerUp={(e) => e.stopPropagation()}
-      className="absolute bottom-24 left-3 z-50 w-[208px] space-y-2.5 rounded-2xl bg-white/92 p-3 text-ink shadow-[0_12px_32px_-12px_rgba(0,0,0,0.45)] backdrop-blur-md dark:bg-[#12151C]/92 sm:bottom-6"
+      className="absolute left-3 top-28 z-50 w-[208px] space-y-2.5 rounded-2xl bg-white/92 p-3 text-ink shadow-[0_12px_32px_-12px_rgba(0,0,0,0.45)] backdrop-blur-md dark:bg-[#12151C]/92"
     >
       <div className="flex items-center justify-between">
         <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink/55">Panel de pruebas</span>

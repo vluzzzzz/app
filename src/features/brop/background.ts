@@ -319,7 +319,12 @@ type LayerImage = {
 type WorldArt = { far: LayerImage; near: LayerImage }
 
 const artCache = new Map<WorldId, WorldArt>()
-const MAX_ART_WORLDS = 2
+/**
+ * Mundos con arte en memoria. Durante un fundido hay tres a la vez (anterior,
+ * actual y siguiente precargado); con menos, la caché se expulsaba a sí misma
+ * en cada cuadro y los edificios parpadeaban.
+ */
+const MAX_ART_WORLDS = 3
 
 function rasterWidth(): number {
   if (typeof window === 'undefined') return 1600
@@ -440,13 +445,15 @@ function drawTiled(
     const x = k * bgW - shift
     if (x > visibleW + 2 || x + bgW < -2) continue
     ctx.save()
+    // Cada loseta se dibuja 1 px más ancha para solaparse con la vecina: sin
+    // esto queda una línea fina en la unión.
     if ((k & 1) === 1) {
       // Reflejar las losetas impares empalma los bordes sin costuras visibles.
       ctx.translate(x + bgW, topY)
       ctx.scale(-1, 1)
-      ctx.drawImage(image, 0, 0, bgW, bgH)
+      ctx.drawImage(image, 0, 0, bgW + 1, bgH)
     } else {
-      ctx.drawImage(image, x, topY, bgW, bgH)
+      ctx.drawImage(image, x, topY, bgW + 1, bgH)
     }
     ctx.restore()
   }
