@@ -124,6 +124,8 @@ const emptyVisual = (axisX = -42): Visual => ({
   axisLift: 0,
   prevGrounded: true,
   prevPy: 0,
+  effects: [],
+  collectSeen: new Set<number>(),
 })
 
 /** Ajustes del panel de pruebas. Nada de esto se publica ni da Brods. */
@@ -152,7 +154,6 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   const [phase, setPhase] = useState<Phase>('menu')
   const [panel, setPanel] = useState<Panel>('none')
   const [liveScore, setLiveScore] = useState(0)
-  const [liveBrods, setLiveBrods] = useState(0)
   const [milestone, setMilestone] = useState<{ id: number; delta: number } | null>(null)
   const [result, setResult] = useState<FinishResponse | null>(null)
   const [record, setRecord] = useState<number>(() => {
@@ -167,6 +168,11 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   const [starting, setStarting] = useState(false)
   const [showControls, setShowControls] = useState(true)
   const [hudDark, setHudDark] = useState(false)
+  /** Brods recogidos que ya llegaron al contador (solo visual, durante la partida). */
+  const [brodExtra, setBrodExtra] = useState(0)
+  const pillRef = useRef<HTMLDivElement>(null)
+  const brodIconRef = useRef<HTMLSpanElement>(null)
+  const pulseAtRef = useRef(-1e9)
   const [thousand, setThousand] = useState<{ id: number; value: number } | null>(null)
   const [soundOn, setSoundOn] = useState<boolean>(() => {
     try {
@@ -308,6 +314,14 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     const vp = { width: rect.width, height: rect.height, dpr }
     const low = reducedRef.current
     const dbg = debugRef.current
+    let arrived = 0
+    // El destino se mide en vivo: sigue al icono en cualquier tamaño de pantalla.
+    let target: { x: number; y: number } | undefined
+    const iconEl = brodIconRef.current
+    if (iconEl) {
+      const r = iconEl.getBoundingClientRect()
+      target = { x: r.left + r.width / 2 - rect.left, y: r.top + r.height / 2 - rect.top }
+    }
     if (phaseRef.current === 'playing' || phaseRef.current === 'over') {
       const s = stateRef.current
       const v = visRef.current
@@ -330,7 +344,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
         tone: hudToneFor(tr.world, beyond),
         reduced: low,
       }
-      drawScene(ctx, s, v, scene, vp)
+      arrived = drawScene(ctx, s, v, scene, vp, target)
     } else {
       const s = demoStateRef.current
       const v = demoVisRef.current
@@ -346,7 +360,17 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
         tone: hudToneFor(world, beyond),
         reduced: low,
       }
-      drawScene(ctx, s, v, scene, vp)
+      arrived = drawScene(ctx, s, v, scene, vp, target)
+    }
+    if (arrived > 0) {
+      pulseAtRef.current = performance.now()
+      if (phaseRef.current === 'playing') setBrodExtra((n) => n + arrived)
+    }
+    // Pulso del contador: 280 ms, hasta 118 %, sin acumular escalas.
+    const pill = pillRef.current
+    if (pill) {
+      const el = performance.now() - pulseAtRef.current
+      pill.style.transform = el >= 0 && el < 280 ? `scale(${1 + Math.sin((el / 280) * Math.PI) * 0.18})` : ''
     }
   }, [])
 
@@ -553,7 +577,6 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
         hudAt = now
         const sc = Math.floor(s.score)
         setLiveScore(sc)
-        setLiveBrods(s.collected)
         // Cada 1.000 puntos: aviso en pantalla y un sonido corto.
         const k = Math.floor(sc / 1000)
         if (k > lastThousandRef.current) {
@@ -620,7 +643,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       preloadWorldArt('notebook', 'sky')
       setHudDark(false)
       setLiveScore(0)
-      setLiveBrods(0)
+      setBrodExtra(0)
       setMilestone(null)
       setResult(null)
       setPanel('none')
@@ -641,7 +664,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     setPanel('none')
     setResult(null)
     setLiveScore(0)
-    setLiveBrods(0)
+    setBrodExtra(0)
     phaseRef.current = 'menu'
     setPhase('menu')
   }, [])
@@ -739,6 +762,10 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
 
   const unlocked = !!server?.unlocked
   const balance = useSocial((s) => (s.wallet ? s.wallet.promo + s.wallet.earned : server?.balance ?? 0))
+  // Cuando el saldo real se actualiza (fin de partida), lo visual ya está incluido.
+  useEffect(() => {
+    if (phaseRef.current !== 'playing') setBrodExtra(0)
+  }, [balance])
   const season = server?.season ?? ''
   const best = Math.max(server?.best ?? 0, record)
   const darkStage = phase === 'playing' && hudDark
@@ -754,9 +781,14 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
 
       {/* Saldo siempre arriba a la derecha. */}
-      <div className="pointer-events-none absolute right-4 top-4 z-30 flex items-center gap-1.5 rounded-full bg-white/65 px-3 py-1.5 text-[13px] font-semibold tabular-nums text-ink backdrop-blur-sm dark:bg-black/35 sm:right-6 sm:top-6">
-        <BrodIcon className="h-4 w-4" />
-        {balance}
+      <div
+        ref={pillRef}
+        className="pointer-events-none absolute right-4 top-4 z-30 flex origin-center items-center gap-1.5 rounded-full bg-white/75 px-3 py-1.5 text-[13px] font-semibold tabular-nums text-ink shadow-[0_6px_16px_-10px_rgba(0,0,0,0.5)] backdrop-blur-sm dark:bg-black/35 sm:right-6 sm:top-6"
+      >
+        <span ref={brodIconRef} className="flex">
+          <BrodIcon className="h-4 w-4" />
+        </span>
+        {balance + brodExtra}
       </div>
 
       <AnimatePresence>
@@ -818,12 +850,6 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
               {String(liveScore).padStart(5, '0')}
             </div>
             <div className={`mt-1 text-[11px] font-medium tabular-nums ${darkStage ? 'text-white/55' : 'text-ink/45'}`}>récord {best}</div>
-            {liveBrods > 0 && (
-              <div className={`mt-1.5 flex items-center gap-1 text-[12px] font-semibold tabular-nums ${darkStage ? 'text-white/85' : 'text-ink/65'}`}>
-                <BrodIcon className="h-3.5 w-3.5" />
-                {liveBrods}
-              </div>
-            )}
           </div>
 
           <AnimatePresence>

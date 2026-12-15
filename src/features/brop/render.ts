@@ -73,6 +73,18 @@ const BROD_PATH = new Path2D(
   'M3.3 4.7H18.6Q19.1 4.7 19.5 5.1L22.55 8.15Q23 8.6 23 9.2V9.6A2.4 2.4 0 0 0 23 14.4V17A2.3 2.3 0 0 1 20.7 19.3H3.3A2.3 2.3 0 0 1 1 17V14.4A2.4 2.4 0 0 0 1 9.6V7A2.3 2.3 0 0 1 3.3 4.7ZM8.15 10.8A1.5 1.5 0 0 1 11.15 10.8V13.2A1.5 1.5 0 0 1 8.15 13.2ZM12.85 10.8A1.5 1.5 0 0 1 15.85 10.8V13.2A1.5 1.5 0 0 1 12.85 13.2ZM18.6 6.3V8.2Q18.6 8.7 19.1 8.7H21.15Q21.7 8.7 21.35 8.3L19 5.95Q18.6 5.6 18.6 6.3Z',
 )
 
+/** Un Brod recogido: ya no pertenece al mundo, viaja en coordenadas de pantalla. */
+export type CollectEffect = {
+  id: number
+  /** Posición de salida en píxeles de pantalla. */
+  sx: number
+  sy: number
+  /** Escala de cámara en el momento de recogerlo (tamaño y curva proporcionales). */
+  k: number
+  /** Reloj visual (`vis.t`) en que se recogió. */
+  t0: number
+}
+
 export type Visual = {
   t: number
   phase: number
@@ -90,6 +102,10 @@ export type Visual = {
   /** Estado del cuadro anterior, para detectar el instante del salto. */
   prevGrounded: boolean
   prevPy: number
+  /** Brods en vuelo hacia el contador. */
+  effects: CollectEffect[]
+  /** Brods que ya generaron su animación. */
+  collectSeen: Set<number>
 }
 
 export type Viewport = { width: number; height: number; dpr: number }
@@ -361,75 +377,18 @@ function drawPlatformArt(ctx: CanvasRenderingContext2D, p: Platform, st: Style) 
 
 function drawCollectible(
   ctx: CanvasRenderingContext2D,
-  s: SimState,
   vis: Visual,
   p: Platform,
   c: Collectible,
   st: Style,
   dark: boolean,
-  cam: Camera,
 ) {
   // En fondos oscuros los Brods van en blanco para no perderse.
   const ink = dark ? '#FFFFFF' : st.ink
   const baseX = p.x + c.dx
   const baseY = p.y - PLATFORM.lift
-  if (c.taken) {
-    const age = c.takenAt == null ? 99 : s.t - c.takenAt
-    if (age < 0.38) {
-      ctx.save()
-      ctx.globalAlpha = Math.max(0, 1 - age / 0.38)
-      ctx.strokeStyle = ink
-      ctx.lineWidth = 1.6
-      ctx.beginPath()
-      ctx.arc(baseX, baseY, 9 + age * 46, 0, Math.PI * 2)
-      ctx.stroke()
-      ctx.restore()
-    }
-    if (age < 1.1) {
-      // El aviso se ancla a Brop y no al mundo que se desplaza: así se lee quieto
-      // en vez de correrse hacia la izquierda con la plataforma.
-      const px = WORLD.playerX + PLAYER.w / 2
-      const headY = WORLD.groundY - s.py - 64
-      const tx = 36 / cam.scale
-      const ty = (98 - cam.offsetY) / cam.scale
-
-      // El Brod sale de Brop y vuela al contador del HUD.
-      const e = Math.min(1, Math.max(0, (age - 0.08) / 0.72))
-      const ease = e * e * (3 - 2 * e)
-      if (e > 0 && e < 1) {
-        const fx = px + (tx - px) * ease
-        const fy = headY + (ty - headY) * ease - Math.sin(ease * Math.PI) * 24
-        ctx.save()
-        ctx.globalAlpha = 1 - ease * ease * ease
-        ctx.translate(fx - 9, fy - 9)
-        ctx.scale((18 / 24) * (1 - 0.3 * ease), (18 / 24) * (1 - 0.3 * ease))
-        ctx.fillStyle = ink
-        ctx.fill(BROD_PATH)
-        ctx.restore()
-      }
-
-      // Etiqueta con fondo propio: contraste asegurado sobre cualquier mundo.
-      const label = '+1 Brod'
-      const lift = 100 * age
-      const fade = age < 0.55 ? 1 : Math.max(0, 1 - (age - 0.55) / 0.55)
-      ctx.save()
-      ctx.globalAlpha = fade
-      ctx.font = '700 13px Inter, "Segoe UI", Arial, sans-serif'
-      const w = ctx.measureText(label).width + 20
-      const x = px - w / 2
-      const y = headY - 10 - lift
-      ctx.fillStyle = dark ? 'rgba(255,255,255,0.96)' : 'rgba(25,25,25,0.92)'
-      ctx.beginPath()
-      ctx.roundRect(x, y - 11, w, 22, 11)
-      ctx.fill()
-      ctx.fillStyle = dark ? '#191919' : '#FFFFFF'
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(label, px, y + 0.5)
-      ctx.restore()
-    }
-    return
-  }
+  // Recogido: su animación vive en la capa de pantalla (drawCollectEffects).
+  if (c.taken) return
   const y = baseY + Math.sin(vis.t * 3 + c.dx * 0.013) * 4
   const size = 22
   ctx.save()
@@ -440,10 +399,10 @@ function drawCollectible(
   ctx.restore()
 }
 
-function drawPlatforms(ctx: CanvasRenderingContext2D, s: SimState, vis: Visual, st: Style, dark: boolean, cam: Camera) {
+function drawPlatforms(ctx: CanvasRenderingContext2D, s: SimState, vis: Visual, st: Style, dark: boolean) {
   for (const p of s.platforms) {
     drawPlatformArt(ctx, p, st)
-    for (const c of p.collectibles) drawCollectible(ctx, s, vis, p, c, st, dark, cam)
+    for (const c of p.collectibles) drawCollectible(ctx, vis, p, c, st, dark)
   }
 }
 
@@ -585,6 +544,76 @@ function drawPlayer(ctx: CanvasRenderingContext2D, s: SimState, vis: Visual, st:
   ctx.restore()
 }
 
+const COLLECT = { popMs: 130, flightMs: 670, arriveMs: 800, rise: 9, maxScale: 1.35, endScale: 0.765, tilt: 0.2 }
+
+function bezier(a: number, b: number, c: number, d: number, p: number): number {
+  const q = 1 - p
+  return q * q * q * a + 3 * q * q * p * b + 3 * q * p * p * c + p * p * p * d
+}
+
+function ease(p: number): number {
+  return p * p * (3 - 2 * p)
+}
+
+/**
+ * Motion Study 02: Pop + onda + vuelo curvo al contador. Cada Brod es una
+ * instancia independiente. Devuelve cuántos llegaron en este cuadro, para que el
+ * contador pulse y sume. Es solo visual: no acredita nada.
+ */
+function drawCollectEffects(
+  ctx: CanvasRenderingContext2D,
+  vis: Visual,
+  target: { x: number; y: number },
+  ink: string,
+): number {
+  let arrived = 0
+  const alive: CollectEffect[] = []
+  for (const e of vis.effects) {
+    const el = (vis.t - e.t0) * 1000
+    if (el >= COLLECT.arriveMs) {
+      arrived++
+      continue
+    }
+    alive.push(e)
+    let x: number
+    let y: number
+    let scale: number
+    let rot = 0
+    if (el < COLLECT.popMs) {
+      const q = Math.max(0, el) / COLLECT.popMs
+      x = e.sx
+      y = e.sy - COLLECT.rise * e.k * q
+      scale = 1 + (COLLECT.maxScale - 1) * Math.sin((q * Math.PI) / 2)
+      ctx.save()
+      ctx.globalAlpha = 0.35 * (1 - q)
+      ctx.strokeStyle = ink
+      ctx.lineWidth = 1.6
+      ctx.beginPath()
+      ctx.arc(e.sx, e.sy, (12 + 13 * q) * e.k, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.restore()
+    } else {
+      const p = ease(Math.min(1, (el - COLLECT.popMs) / COLLECT.flightMs))
+      const k = e.k
+      x = bezier(e.sx, e.sx + 30 * k, target.x - 75 * k, target.x, p)
+      y = bezier(e.sy - COLLECT.rise * k, e.sy - 145 * k, target.y + 36 * k, target.y, p)
+      scale = COLLECT.maxScale - (COLLECT.maxScale - COLLECT.endScale) * p
+      rot = COLLECT.tilt * Math.sin(p * Math.PI)
+    }
+    const size = (22 * e.k * scale) / 24
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.rotate(rot)
+    ctx.scale(size, size)
+    ctx.translate(-12, -12)
+    ctx.fillStyle = ink
+    ctx.fill(BROD_PATH)
+    ctx.restore()
+  }
+  vis.effects = alive
+  return arrived
+}
+
 function drawVignette(ctx: CanvasRenderingContext2D, vp: Viewport) {
   const grad = ctx.createRadialGradient(vp.width / 2, vp.height / 2, vp.height * 0.2, vp.width / 2, vp.height / 2, vp.width * 0.72)
   grad.addColorStop(0, 'rgba(0,0,0,0)')
@@ -649,7 +678,8 @@ export function drawScene(
   vis: Visual,
   scene: Scene,
   vp: Viewport,
-): void {
+  target?: { x: number; y: number },
+): number {
   const cam = cameraFor(vp.width, vp.height)
   const st = styleFor(scene.world, scene.tone)
   ctx.setTransform(vp.dpr, 0, 0, vp.dpr, 0, 0)
@@ -724,12 +754,29 @@ export function drawScene(
     vis.axisLift += (target - vis.axisLift) * 0.25
     drawYAxis(ctx, vis, cam, st)
   }
-  drawPlatforms(ctx, s, vis, st, scene.tone === 'dark', cam)
+  drawPlatforms(ctx, s, vis, st, scene.tone === 'dark')
+
+  // Un Brod recién recogido sale del mundo: se registra su posición en pantalla.
+  for (const p of s.platforms) {
+    for (const c of p.collectibles) {
+      if (!c.taken || vis.collectSeen.has(c.id)) continue
+      vis.collectSeen.add(c.id)
+      vis.effects.push({
+        id: c.id,
+        sx: (p.x + c.dx) * cam.scale,
+        sy: (p.y - PLATFORM.lift) * cam.scale + cam.offsetY,
+        k: cam.scale,
+        t0: vis.t,
+      })
+    }
+  }
 
   for (const o of s.obstacles) drawObstacle(ctx, o, st, vis.t)
   drawPlayer(ctx, s, vis, st, scene.previous ? 1 : scene.tone === 'dark' ? 1 : 0.35)
 
-  // 7. HUD/viñeteado: volver a coordenadas CSS.
+  // 7. HUD/viñeteado y capa de efectos: coordenadas CSS de pantalla.
   ctx.setTransform(vp.dpr, 0, 0, vp.dpr, 0, 0)
   drawVignette(ctx, vp)
+  const aim = target ?? { x: vp.width - 40, y: 36 }
+  return drawCollectEffects(ctx, vis, aim, scene.tone === 'dark' ? '#FFFFFF' : st.ink)
 }
