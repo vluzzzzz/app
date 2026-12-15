@@ -58,6 +58,39 @@ const PLANE_BOTTOM = new Path2D('M10 65L190 78L122 103Z')
 const PLANE_FOLD = new Path2D('M10 65L96 94L122 103L110 75Z')
 const PLANE_WIND = new Path2D('M200 48H236M205 65H250M200 82H230')
 
+// Obstáculos espaciales (Space Motion Study 02). Los trazados se crean una sola vez.
+const ROCKET_BODY = new Path2D('M-65 0Q-40 -29 -8 -25L43 -18Q53 -12 56 0Q53 12 43 18L-8 25Q-40 29 -65 0Z')
+const ROCKET_NOSE = new Path2D('M-65 0Q-50 -18 -36 -21L-36 21Q-50 18 -65 0Z')
+const ROCKET_FINS = new Path2D('M-9 -19L27 -43L48 -39L35 -15ZM-9 19L27 43L48 39L35 15Z')
+const ROCKET_FLAME_A = new Path2D('M55 -10Q83 -19 107 0Q83 19 55 10Z')
+const ROCKET_FLAME_B = new Path2D('M55 -6Q75 -9 91 0Q75 9 55 6Z')
+const ROCKET_RIBS = new Path2D('M40 -18V18M47 -13V13')
+const ROCKET_STRIPES = new Path2D('M4 -17H30M4 17H30')
+
+const METEOR_ROCK = new Path2D('M-24 -19L-8 -30L15 -25L30 -9L26 17L8 29L-18 24L-31 4Z')
+const METEOR_FACETS = new Path2D('M-24 -19L-7 -9L-8 -30M-7 -9L15 -25M-7 -9L7 10L-18 24M7 10L26 17M7 10L30 -9')
+const METEOR_TRAIL = new Path2D('M-9 -18Q35 -36 88 -19L59 -7L109 4L55 12L80 26Q20 30 -9 18Z')
+
+const SAT_PANELS = new Path2D()
+SAT_PANELS.roundRect(-84, -24, 54, 48, 3)
+SAT_PANELS.roundRect(30, -24, 54, 48, 3)
+const SAT_BODY = new Path2D()
+SAT_BODY.roundRect(-24, -28, 48, 56, 6)
+const SAT_SCREEN = new Path2D()
+SAT_SCREEN.roundRect(-13, -17, 26, 27, 3)
+const SAT_GRID = new Path2D('M-66 -23V23M-48 -23V23M-84 0H-30M48 -23V23M66 -23V23M30 0H84')
+const SAT_DISH = new Path2D('M-20 -55Q0 -30 20 -55Q0 -43 -20 -55Z')
+
+const UFO_BASE = new Path2D()
+UFO_BASE.ellipse(0, 12, 48, 14, 0, 0, Math.PI * 2)
+const UFO_DOME = new Path2D('M-27 -7Q-27 -42 0 -42Q27 -42 27 -7Z')
+const UFO_SHINE = new Path2D('M-19 -15Q-20 -33 -5 -35')
+const UFO_BODY = new Path2D()
+UFO_BODY.ellipse(0, 0, 65, 19, 0, 0, Math.PI * 2)
+const UFO_BELT = new Path2D('M-57 4Q0 25 57 4')
+const UFO_BOTTOM = new Path2D()
+UFO_BOTTOM.ellipse(0, 18, 15, 4, 0, 0, Math.PI * 2)
+
 const PLATFORM_A = new Path2D('M0 0Q65 -2 130 0T260 0')
 const PLATFORM_A_LINE = new Path2D('M3 4H257')
 const PLATFORM_B_BODY = new Path2D('M0 6L24 0H252Q260 0 260 6Q260 12 252 12H24Z')
@@ -326,10 +359,269 @@ function drawPlane(ctx: CanvasRenderingContext2D, o: Obstacle, st: Style, t: num
   ctx.restore()
 }
 
+function drawRocket(ctx: CanvasRenderingContext2D, o: Obstacle, t: number) {
+  // Solo la longitud de la llama cambia; su anclaje queda en la salida del motor.
+  const flame = 8 + Math.sin(t * 19) * 4
+  ctx.save()
+  ctx.translate(o.x + o.w / 2, o.y + o.h / 2)
+  ctx.scale(0.7, 0.7)
+  ctx.translate(4.5, 0)
+
+  ctx.save()
+  ctx.translate(55, 0)
+  ctx.scale(1 + flame * 0.018, 1)
+  ctx.translate(-55, 0)
+  ctx.fillStyle = '#C3CFFF'
+  ctx.fill(ROCKET_FLAME_A)
+  ctx.fillStyle = '#F2F5FF'
+  ctx.fill(ROCKET_FLAME_B)
+  ctx.restore()
+
+  ctx.lineJoin = 'round'
+  ctx.fillStyle = '#8B9DC1'
+  ctx.strokeStyle = '#27344E'
+  ctx.lineWidth = 2
+  ctx.fill(ROCKET_FINS)
+  ctx.stroke(ROCKET_FINS)
+
+  const grad = ctx.createLinearGradient(0, -29, 0, 29)
+  grad.addColorStop(0, '#FFFFFF')
+  grad.addColorStop(0.5, '#D9E2F1')
+  grad.addColorStop(1, '#899AB9')
+  ctx.fillStyle = grad
+  ctx.lineWidth = 2.5
+  ctx.fill(ROCKET_BODY)
+  ctx.stroke(ROCKET_BODY)
+
+  ctx.fillStyle = '#8294B9'
+  ctx.lineWidth = 1.5
+  ctx.fill(ROCKET_NOSE)
+  ctx.stroke(ROCKET_NOSE)
+
+  ctx.fillStyle = '#364D7D'
+  ctx.strokeStyle = '#EEF3FF'
+  ctx.lineWidth = 3
+  ctx.beginPath()
+  ctx.arc(-13, 0, 12, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle = '#A7D3F7'
+  ctx.beginPath()
+  ctx.ellipse(-16, -4, 4, 3, 0, 0, Math.PI * 2)
+  ctx.fill()
+
+  ctx.lineCap = 'round'
+  ctx.strokeStyle = '#65748F'
+  ctx.lineWidth = 2
+  ctx.stroke(ROCKET_RIBS)
+  ctx.strokeStyle = '#FFFFFF'
+  ctx.lineWidth = 1.5
+  ctx.stroke(ROCKET_STRIPES)
+  ctx.restore()
+}
+
+function drawMeteor(ctx: CanvasRenderingContext2D, o: Obstacle, t: number) {
+  ctx.save()
+  ctx.translate(o.x + o.w / 2, o.y + o.h / 2)
+  ctx.scale(0.78, 0.78)
+
+  // La estela no gira: siempre queda detrás, hacia la derecha.
+  const trail = ctx.createLinearGradient(-9, 0, 109, 0)
+  trail.addColorStop(0, '#A4B2D9')
+  trail.addColorStop(1, 'rgba(135,151,202,0)')
+  ctx.fillStyle = trail
+  ctx.fill(METEOR_TRAIL)
+
+  // Solo gira la roca.
+  ctx.rotate(-t * 1.1 + (o.phase ?? 0))
+  const rock = ctx.createLinearGradient(-31, -30, 30, 29)
+  rock.addColorStop(0, '#B8C1D4')
+  rock.addColorStop(0.5, '#7C89A5')
+  rock.addColorStop(1, '#4F5B77')
+  ctx.fillStyle = rock
+  ctx.strokeStyle = '#28334F'
+  ctx.lineWidth = 2
+  ctx.lineJoin = 'round'
+  ctx.fill(METEOR_ROCK)
+  ctx.stroke(METEOR_ROCK)
+  ctx.strokeStyle = '#596681'
+  ctx.lineWidth = 1.5
+  ctx.stroke(METEOR_FACETS)
+
+  ctx.fillStyle = '#586681'
+  ctx.strokeStyle = '#A4B0C6'
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.ellipse(-13, 2, 7, 5, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.ellipse(13, -11, 5, 4, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#A4B0C6'
+  ctx.beginPath()
+  ctx.ellipse(10, 19, 4, 3, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
+}
+
+function drawSatellite(ctx: CanvasRenderingContext2D, o: Obstacle, t: number) {
+  ctx.save()
+  ctx.translate(o.x + o.w / 2, o.y + o.h / 2)
+  // Balanceo suave: nunca una vuelta completa.
+  ctx.rotate(Math.sin(t * 0.8) * 0.12 - 0.06)
+  ctx.scale(0.68, 0.68)
+  ctx.lineCap = 'round'
+
+  ctx.strokeStyle = '#C6D2E9'
+  ctx.lineWidth = 6
+  ctx.beginPath()
+  ctx.moveTo(-75, 0)
+  ctx.lineTo(75, 0)
+  ctx.stroke()
+
+  const panel = ctx.createLinearGradient(-84, -24, 84, 24)
+  panel.addColorStop(0, '#658AC8')
+  panel.addColorStop(1, '#294878')
+  ctx.fillStyle = panel
+  ctx.strokeStyle = '#A5B7D9'
+  ctx.lineWidth = 1.6
+  ctx.fill(SAT_PANELS)
+  ctx.stroke(SAT_PANELS)
+  ctx.strokeStyle = '#9FB5D8'
+  ctx.lineWidth = 1
+  ctx.stroke(SAT_GRID)
+
+  const body = ctx.createLinearGradient(-24, -28, 24, 28)
+  body.addColorStop(0, '#EEF2FA')
+  body.addColorStop(0.5, '#AAB9D1')
+  body.addColorStop(1, '#7787A6')
+  ctx.fillStyle = body
+  ctx.strokeStyle = '#34425D'
+  ctx.lineWidth = 1.6
+  ctx.fill(SAT_BODY)
+  ctx.stroke(SAT_BODY)
+  ctx.fillStyle = '#536583'
+  ctx.strokeStyle = '#C3D1E8'
+  ctx.lineWidth = 1
+  ctx.fill(SAT_SCREEN)
+  ctx.stroke(SAT_SCREEN)
+
+  ctx.strokeStyle = '#CBD6E9'
+  ctx.lineWidth = 3
+  ctx.beginPath()
+  ctx.moveTo(0, -28)
+  ctx.lineTo(0, -44)
+  ctx.stroke()
+  ctx.fillStyle = '#E4E9F5'
+  ctx.strokeStyle = '#8799BA'
+  ctx.lineWidth = 2
+  ctx.fill(SAT_DISH)
+  ctx.stroke(SAT_DISH)
+  ctx.strokeStyle = '#B9C9E4'
+  ctx.beginPath()
+  ctx.moveTo(0, -45)
+  ctx.lineTo(12, -67)
+  ctx.stroke()
+  ctx.fillStyle = '#E5EDFF'
+  ctx.beginPath()
+  ctx.arc(12, -67, 3, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
+}
+
+function drawUfo(ctx: CanvasRenderingContext2D, o: Obstacle, t: number) {
+  ctx.save()
+  ctx.translate(o.x + o.w / 2, o.y + o.h / 2)
+  ctx.rotate(Math.sin(t * 2) * 0.055)
+  ctx.scale(0.77, 0.77)
+  ctx.translate(0, -3)
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'round'
+
+  ctx.fillStyle = '#536785'
+  ctx.strokeStyle = '#26344F'
+  ctx.lineWidth = 2
+  ctx.fill(UFO_BASE)
+  ctx.stroke(UFO_BASE)
+
+  const glass = ctx.createLinearGradient(-27, -42, 27, -7)
+  glass.addColorStop(0, '#D6EDFF')
+  glass.addColorStop(0.5, '#80A9DB')
+  glass.addColorStop(1, '#435E91')
+  ctx.fillStyle = glass
+  ctx.strokeStyle = '#344969'
+  ctx.fill(UFO_DOME)
+  ctx.stroke(UFO_DOME)
+  ctx.strokeStyle = '#E7F4FF'
+  ctx.lineWidth = 3
+  ctx.stroke(UFO_SHINE)
+
+  const hull = ctx.createLinearGradient(0, -19, 0, 19)
+  hull.addColorStop(0, '#F4F6FC')
+  hull.addColorStop(0.5, '#B7C6DF')
+  hull.addColorStop(1, '#6E809F')
+  ctx.fillStyle = hull
+  ctx.strokeStyle = '#34425D'
+  ctx.lineWidth = 2
+  ctx.fill(UFO_BODY)
+  ctx.stroke(UFO_BODY)
+  ctx.strokeStyle = '#E5EDFF'
+  ctx.lineWidth = 1.5
+  ctx.stroke(UFO_BELT)
+
+  // Luces: la intensidad varía despacio, sin destellos.
+  ctx.fillStyle = '#A8BDDE'
+  for (let i = 0; i < 5; i++) {
+    ctx.globalAlpha = 0.72 + 0.28 * Math.sin(t * 1.4 + i * 0.9 + (o.phase ?? 0))
+    ctx.beginPath()
+    ctx.ellipse(-40 + i * 20, 7, 4, 3, 0, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.globalAlpha = 1
+  ctx.fillStyle = '#B5C9EF'
+  ctx.fill(UFO_BOTTOM)
+  ctx.restore()
+}
+
+/** Papel del espacio: mismo dibujo, pero gira y deja líneas de viento a su derecha. */
+function drawSpacePaper(ctx: CanvasRenderingContext2D, o: Obstacle, st: Style, t: number) {
+  const cx = o.x + o.w / 2
+  const cy = o.y + o.h / 2
+  ctx.save()
+  ctx.translate(cx, cy)
+  ctx.rotate(-t * 2 + (o.phase ?? 0))
+  ctx.translate(-cx, -cy)
+  drawPaper(ctx, o, st)
+  ctx.restore()
+
+  ctx.save()
+  ctx.strokeStyle = st.wind
+  ctx.globalAlpha = st.dark ? 0.45 : 0.6
+  ctx.lineWidth = 1.8
+  ctx.lineCap = 'round'
+  ctx.setLineDash([12, 14])
+  for (let i = 0; i < 3; i++) {
+    const y = o.y + o.h * (0.28 + i * 0.28)
+    ctx.lineDashOffset = ((t * 70 + i * 9) % 26) - 26
+    ctx.beginPath()
+    ctx.moveTo(o.x + o.w + 8, y)
+    ctx.lineTo(o.x + o.w + 8 + 24 + (i % 2) * 8, y)
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
 function drawObstacle(ctx: CanvasRenderingContext2D, o: Obstacle, st: Style, t: number) {
-  if (o.kind === 'paper') drawPaper(ctx, o, st)
-  else if (o.kind === 'books') drawBooks(ctx, o, st)
-  else drawPlane(ctx, o, st, t)
+  if (o.kind === 'paper') {
+    if (o.vmul) drawSpacePaper(ctx, o, st, t)
+    else drawPaper(ctx, o, st)
+  } else if (o.kind === 'books') drawBooks(ctx, o, st)
+  else if (o.kind === 'plane') drawPlane(ctx, o, st, t)
+  else if (o.kind === 'rocket') drawRocket(ctx, o, t)
+  else if (o.kind === 'meteor') drawMeteor(ctx, o, t)
+  else if (o.kind === 'satellite') drawSatellite(ctx, o, t)
+  else drawUfo(ctx, o, t)
 }
 
 function drawPlatformArt(ctx: CanvasRenderingContext2D, p: Platform, st: Style) {
@@ -408,7 +700,7 @@ function drawPlatforms(ctx: CanvasRenderingContext2D, s: SimState, vis: Visual, 
 
 const PSCALE = 0.62
 
-function drawPlayer(ctx: CanvasRenderingContext2D, s: SimState, vis: Visual, st: Style, rim: number) {
+function drawPlayer(ctx: CanvasRenderingContext2D, s: SimState, vis: Visual, st: Style, rim: number, hyper: number) {
   const fast = s.speed > 550
   let sx = 1
   let sy = 1
@@ -468,7 +760,8 @@ function drawPlayer(ctx: CanvasRenderingContext2D, s: SimState, vis: Visual, st:
 
   // Viento y partículas (solo mientras avanza).
   if (mode !== 'idle' && mode !== 'hit') {
-    const len = fast ? 39 : 19
+    // En Hyperdrive el viento se alarga hasta 22 unidades.
+    const len = (fast ? 39 : 19) + hyper * 22
     ctx.save()
     ctx.strokeStyle = st.wind
     ctx.globalAlpha = st.dark ? 0.4 : 0.55
@@ -600,7 +893,7 @@ function drawCollectEffects(
       scale = COLLECT.maxScale - (COLLECT.maxScale - COLLECT.endScale) * p
       rot = COLLECT.tilt * Math.sin(p * Math.PI)
     }
-    const size = (22 * e.k * scale) / 24
+    const size = (28 * e.k * scale) / 24
     ctx.save()
     ctx.translate(x, y)
     ctx.rotate(rot)
@@ -722,7 +1015,7 @@ export function drawScene(
   ctx.restore()
 
   // El evento ambiental se aplica solo sobre el fondo, antes del plano jugable.
-  applyAmbient(ctx, scene.ambient, backCam, scene.world, scene.beyond, scene.reduced)
+  applyAmbient(ctx, scene.ambient, backCam, scene.world, scene.beyond, scene.reduced, { distance: s.distance, time: vis.t })
 
   // 6. Plano jugable: idéntico en todos los mundos. El cuaderno es una hoja
   //    plana: no lleva pista, solo el eje X sobre el papel.
@@ -772,7 +1065,14 @@ export function drawScene(
   }
 
   for (const o of s.obstacles) drawObstacle(ctx, o, st, vis.t)
-  drawPlayer(ctx, s, vis, st, scene.previous ? 1 : scene.tone === 'dark' ? 1 : 0.35)
+  drawPlayer(
+    ctx,
+    s,
+    vis,
+    st,
+    scene.previous ? 1 : scene.tone === 'dark' ? 1 : 0.35,
+    scene.ambient.id === 'hyper' ? scene.ambient.strength : 0,
+  )
 
   // 7. HUD/viñeteado y capa de efectos: coordenadas CSS de pantalla.
   ctx.setTransform(vp.dpr, 0, 0, vp.dpr, 0, 0)

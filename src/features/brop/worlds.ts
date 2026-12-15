@@ -300,7 +300,7 @@ export function beyondAt(t: number, reduced = false): BeyondState {
 // Eventos ambientales
 // ---------------------------------------------------------------------------
 
-export type AmbientId = 'normal' | 'mono' | 'dark' | 'sweep' | 'fog'
+export type AmbientId = 'normal' | 'mono' | 'dark' | 'sweep' | 'fog' | 'hyper'
 export type AmbientState = { id: AmbientId; strength: number; progress: number }
 
 const AMBIENT_IDS: AmbientId[] = ['mono', 'dark', 'sweep', 'fog']
@@ -320,6 +320,21 @@ export const AMBIENT = {
   demoStartSec: 5,
   demoDurationSec: 7,
   demoFadeSec: 1.1,
+} as const
+
+/**
+ * Hyperdrive: velocidad de la luz en Space y Beyond. Es solo visual y se calcula
+ * con la semilla y la puntuación; no cambia la física ni la puntuación.
+ * La intensidad sube y baja de forma gradual (nunca un destello).
+ */
+export const HYPER = {
+  fromScore: 80_000,
+  everyScore: 6_000,
+  offsetFrom: 2_400,
+  offsetSpread: 1_200,
+  durationSec: 16,
+  fadeSec: 3.5,
+  demoFadeSec: 2,
 } as const
 
 const IDLE: AmbientState = { id: 'normal', strength: 0, progress: 0 }
@@ -347,6 +362,21 @@ function envelope(elapsed: number, duration: number, fade: number): number {
   return smoothstep(fadeIn) * smoothstep(fadeOut)
 }
 
+function hyperForScore(seed: number, score: number, speed: number): AmbientState | null {
+  if (score < HYPER.fromScore) return null
+  const block = Math.floor((score - HYPER.fromScore) / HYPER.everyScore)
+  const start =
+    HYPER.fromScore + block * HYPER.everyScore + HYPER.offsetFrom + hashUnit(seed, 900 + block) * HYPER.offsetSpread
+  if (score < start) return null
+  const elapsed = (score - start) / Math.max(1, speed * 0.025)
+  if (elapsed > HYPER.durationSec) return null
+  return {
+    id: 'hyper',
+    strength: envelope(elapsed, HYPER.durationSec, HYPER.fadeSec),
+    progress: elapsed / HYPER.durationSec,
+  }
+}
+
 export function ambientForScore(
   seed: number,
   score: number,
@@ -355,6 +385,8 @@ export function ambientForScore(
 ): AmbientState {
   if (reduced) return IDLE
   const s = Math.max(0, score)
+  const hyper = hyperForScore(seed, s, speed)
+  if (hyper) return hyper
   const block = Math.floor(s / AMBIENT.intervalScore)
   const start = block * AMBIENT.intervalScore + AMBIENT.intervalScore * AMBIENT.startFraction
   if (s < start) return IDLE
@@ -371,7 +403,7 @@ export function ambientForScore(
 }
 
 /** Reloj de la demo: muestra un evento cada 17 s durante 7 s. */
-export function ambientForDemo(seed: number, t: number, reduced = false): AmbientState {
+export function ambientForDemo(seed: number, t: number, reduced = false, world?: WorldId): AmbientState {
   if (reduced) return IDLE
   const cycle = Math.floor(t / AMBIENT.demoCycleSec)
   const local = t - cycle * AMBIENT.demoCycleSec
@@ -379,10 +411,11 @@ export function ambientForDemo(seed: number, t: number, reduced = false): Ambien
   const to = from + AMBIENT.demoDurationSec
   if (local < from || local > to) return IDLE
   const elapsed = local - from
-  const id = pickAmbient(seed, cycle, false)
+  const space = world === 'space' || world === 'beyond'
+  const id: AmbientId = space && hashUnit(seed, cycle * 7 + 3) < 0.6 ? 'hyper' : pickAmbient(seed, cycle, false)
   return {
     id,
-    strength: envelope(elapsed, AMBIENT.demoDurationSec, AMBIENT.demoFadeSec),
+    strength: envelope(elapsed, AMBIENT.demoDurationSec, id === 'hyper' ? HYPER.demoFadeSec : AMBIENT.demoFadeSec),
     progress: elapsed / AMBIENT.demoDurationSec,
   }
 }
@@ -390,7 +423,7 @@ export function ambientForDemo(seed: number, t: number, reduced = false): Ambien
 /** Solo para el modo de revisión visual (no se publica). */
 export function ambientForced(id: AmbientId, t: number): AmbientState {
   if (id === 'normal') return IDLE
-  return { id, strength: 0.9, progress: (t * 0.09) % 1 }
+  return { id, strength: id === 'hyper' ? 1 : 0.9, progress: (t * 0.09) % 1 }
 }
 
 function smoothstep(t: number): number {

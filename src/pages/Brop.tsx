@@ -138,8 +138,9 @@ const EVENT_LABELS: [AmbientId | 'auto', string][] = [
   ['dark', 'Dark Shift'],
   ['sweep', 'Flash (barrido)'],
   ['fog', 'Fog'],
+  ['hyper', 'Hyperdrive'],
 ]
-const JUMP_SCORES = [0, 5000, 10400, 19900, 39900, 59900, 79900, 99900]
+const JUMP_SCORES = [0, 5000, 19900, 39900, 59900, 79900, 90000, 100500]
 
 /**
  * Brop: minijuego académico con economía validada en servidor.
@@ -356,15 +357,17 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
         previous: fade.previous,
         mix: fade.mix,
         beyond,
-        ambient: dbg.event === 'auto' ? ambientForDemo(DEMO_SEED, v.t, low) : ambientForced(dbg.event, v.t),
+        ambient: dbg.event === 'auto' ? ambientForDemo(DEMO_SEED, v.t, low, world) : ambientForced(dbg.event, v.t),
         tone: hudToneFor(world, beyond),
         reduced: low,
       }
       arrived = drawScene(ctx, s, v, scene, vp, target)
     }
     if (arrived > 0) {
-      pulseAtRef.current = performance.now()
-      if (phaseRef.current === 'playing') setBrodExtra((n) => n + arrived)
+      if (phaseRef.current === 'playing') {
+        pulseAtRef.current = performance.now()
+        setBrodExtra((n) => n + arrived)
+      }
     }
     // Pulso del contador: 280 ms, hasta 118 %, sin acumular escalas.
     const pill = pillRef.current
@@ -479,6 +482,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
         worldAt = 0
         worldIndex = (worldIndex + 1) % DEMO_WORLDS.length
         demoWorldRef.current = DEMO_WORLDS[worldIndex]
+        setHudDark(WORLDS[worldIndex].dark)
         // Deja listo el arte del siguiente mundo antes de que toque mostrarlo.
         preloadWorldArt(demoWorldRef.current, DEMO_WORLDS[(worldIndex + 1) % DEMO_WORLDS.length])
       }
@@ -661,6 +665,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     demoStateRef.current = createDemoState()
     demoVisRef.current = emptyVisual()
     demoWorldRef.current = 'notebook'
+    setHudDark(false)
     setPanel('none')
     setResult(null)
     setLiveScore(0)
@@ -762,10 +767,6 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
 
   const unlocked = !!server?.unlocked
   const balance = useSocial((s) => (s.wallet ? s.wallet.promo + s.wallet.earned : server?.balance ?? 0))
-  // Cuando el saldo real se actualiza (fin de partida), lo visual ya está incluido.
-  useEffect(() => {
-    if (phaseRef.current !== 'playing') setBrodExtra(0)
-  }, [balance])
   const season = server?.season ?? ''
   const best = Math.max(server?.best ?? 0, record)
   const darkStage = phase === 'playing' && hudDark
@@ -781,14 +782,21 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
 
       {/* Saldo siempre arriba a la derecha. */}
+      {/* Contador sin recuadro: en partida muestra los Brods de esta partida (desde 0);
+          fuera de ella, el saldo del usuario. El saldo solo cambia tras la validación. */}
       <div
         ref={pillRef}
-        className="pointer-events-none absolute right-4 top-4 z-30 flex origin-center items-center gap-1.5 rounded-full bg-white/75 px-3 py-1.5 text-[13px] font-semibold tabular-nums text-ink shadow-[0_6px_16px_-10px_rgba(0,0,0,0.5)] backdrop-blur-sm dark:bg-black/35 sm:right-6 sm:top-6"
+        className={`pointer-events-none absolute right-4 top-4 z-30 flex origin-center items-center gap-2 text-[26px] font-extrabold leading-none tabular-nums sm:right-6 sm:top-6 ${hudDark ? 'text-white' : 'text-ink'}`}
+        style={{ textShadow: hudDark ? '0 1px 8px rgba(0,0,0,0.65)' : '0 0 10px rgba(255,255,255,0.9)' }}
       >
-        <span ref={brodIconRef} className="flex">
-          <BrodIcon className="h-4 w-4" />
+        <span
+          ref={brodIconRef}
+          className="flex"
+          style={{ filter: hudDark ? 'drop-shadow(0 1px 5px rgba(0,0,0,0.6))' : 'drop-shadow(0 0 5px rgba(255,255,255,0.9))' }}
+        >
+          <BrodIcon className="h-9 w-9" />
         </span>
-        {balance + brodExtra}
+        {phase === 'playing' ? brodExtra : balance}
       </div>
 
       <AnimatePresence>

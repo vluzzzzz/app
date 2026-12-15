@@ -906,6 +906,73 @@ export function drawBackdrop(
 // Eventos ambientales (solo fondo)
 // ---------------------------------------------------------------------------
 
+const HYPER_FORMULAS = [
+  'E = mc²',
+  '∫ f(x) dx',
+  'v = λf',
+  'lim x → ∞',
+  '∇ × F',
+  'F = Gm₁m₂/r²',
+  'c = 299 792 458 m/s',
+]
+
+const frac = (n: number) => n - Math.floor(n)
+
+/** Avance acumulado de las fórmulas: la velocidad se integra, así no salta al cambiar la intensidad. */
+const hyperState = { last: 0, formulaShift: 0 }
+
+/**
+ * Hyperdrive: estrellas que se estiran en líneas, fórmulas que cruzan de derecha
+ * a izquierda y viento más largo. Las figuras grandes del fondo no se aceleran.
+ */
+function drawHyperdrive(
+  ctx: CanvasRenderingContext2D,
+  strength: number,
+  cam: BackdropCamera,
+  clock: { distance: number; time: number },
+) {
+  const k = Math.min(1, Math.max(0, strength))
+  const w = cam.visibleW
+  const top = cam.topY
+  const h = WORLD.groundY - top
+
+  const dd = clock.distance - hyperState.last
+  hyperState.last = clock.distance
+  if (dd < 0 || dd > 600) hyperState.formulaShift = 0
+  else hyperState.formulaShift += dd * (0.2 + k * 0.28)
+
+  ctx.save()
+  ctx.lineCap = 'round'
+  const span = w + 280
+  for (let i = 0; i < 60; i++) {
+    const depth = 0.35 + (i % 5) * 0.16
+    const x = ((frac(Math.sin(i * 127.1) * 43758.5453) * span - clock.distance * depth * 0.9) % span + span) % span - 140
+    const y = top + 8 + frac(Math.sin(i * 311.7) * 24634.6345) * h * 0.86
+    const len = k * (14 + (i % 5) * 8)
+    ctx.strokeStyle = `rgba(166,185,228,${(0.16 + 0.34 * k * depth).toFixed(3)})`
+    ctx.lineWidth = 0.8 + depth * 0.9
+    ctx.beginPath()
+    ctx.moveTo(x, y)
+    ctx.lineTo(x + Math.max(0.5, len), y)
+    ctx.stroke()
+  }
+
+  ctx.textBaseline = 'alphabetic'
+  const fSpan = w + 420
+  for (let i = 0; i < HYPER_FORMULAS.length; i++) {
+    const depth = 0.55 + (i % 3) * 0.22
+    const lane = top + h * (0.1 + ((i * 0.37) % 0.66))
+    const x = ((i / HYPER_FORMULAS.length) * fSpan - hyperState.formulaShift * depth) % fSpan
+    const px = (x + fSpan) % fSpan - 210
+    const edge = Math.min(1, Math.max(0, Math.min(px + 60, w - px + 20) / 140))
+    ctx.globalAlpha = 0.38 * k * edge
+    ctx.fillStyle = '#E4ECFF'
+    ctx.font = `italic ${Math.round(15 + depth * 6)}px Georgia, "Times New Roman", serif`
+    ctx.fillText(HYPER_FORMULAS[i], px, lane + Math.sin(clock.time * 0.6 + i * 1.7) * 8)
+  }
+  ctx.restore()
+}
+
 /** Aplica el evento sobre lo ya dibujado (el fondo) y antes del plano jugable. */
 export function applyAmbient(
   ctx: CanvasRenderingContext2D,
@@ -914,6 +981,7 @@ export function applyAmbient(
   world: WorldId,
   beyond: BeyondState | undefined,
   reduced: boolean,
+  clock: { distance: number; time: number },
 ) {
   if (reduced || fx.id === 'normal' || fx.strength <= 0.001) return
   const w = cam.visibleW
@@ -956,6 +1024,11 @@ export function applyAmbient(
     ctx.fillStyle = mid
     ctx.fillRect(0, WORLD.groundY - 330, w, 250)
     ctx.restore()
+    return
+  }
+
+  if (fx.id === 'hyper') {
+    drawHyperdrive(ctx, strength, cam, clock)
     return
   }
 

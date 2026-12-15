@@ -13,7 +13,7 @@
  * pueden alterar las cajas de colisión ni la puntuación.
  */
 
-export const PHYSICS_VERSION = 5
+export const PHYSICS_VERSION = 6
 
 /** Coordenadas del prototipo visual aprobado (720 × 290). */
 export const WORLD = { w: 720, h: 290, groundY: 248, playerX: 112 }
@@ -31,6 +31,10 @@ export const SPAWN_X = 1240
  * usa esta misma posición), así que no genera ilusión de choque injusto.
  */
 export const PLANE_GLIDE = 55
+
+/** Desde estas puntuaciones empiezan los obstáculos espaciales (Space y Beyond). */
+export const SPACE_FROM = 80_000
+export const BEYOND_FROM = 100_000
 
 /** Caja de colisión real del personaje (independiente del dibujo). */
 export const PLAYER = { w: 34, h: 44, duckW: 48, duckH: 22 }
@@ -86,7 +90,7 @@ export const PLATFORM = {
 
 export type InputType = 'jump' | 'duck' | 'unduck'
 export type BropInput = { t: number; type: InputType }
-export type ObstacleKind = 'paper' | 'books' | 'plane'
+export type ObstacleKind = 'paper' | 'books' | 'plane' | 'rocket' | 'meteor' | 'satellite' | 'ufo'
 
 export type Obstacle = {
   id: number
@@ -101,6 +105,14 @@ export type Obstacle = {
   variant: number
   /** Cuántos cuadernos forman la pila (solo libros). */
   layers?: number
+  /** Velocidad respecto a la del mundo (solo obstáculos espaciales). */
+  vmul?: number
+  /** Fase de oscilación y de giro, sorteada con la semilla. */
+  phase?: number
+  /** Altura de reposo, sobre la que oscila el obstáculo. */
+  baseY?: number
+  bobAmp?: number
+  bobFreq?: number
 }
 
 export type Collectible = {
@@ -236,6 +248,10 @@ const HIT_MARGIN: Record<ObstacleKind, { l: number; r: number; t: number; b: num
   paper: { l: 0.14, r: 0.12, t: 0.14, b: 0.04 },
   books: { l: 0.06, r: 0.06, t: 0.1, b: 0.03 },
   plane: { l: 0.2, r: 0.15, t: 0.4, b: 0.2 },
+  rocket: { l: 0.04, r: 0.04, t: 0.08, b: 0.08 },
+  meteor: { l: 0.1, r: 0.1, t: 0.1, b: 0.1 },
+  satellite: { l: 0.07, r: 0.07, t: 0.06, b: 0.12 },
+  ufo: { l: 0.06, r: 0.06, t: 0.08, b: 0.1 },
 }
 
 function hits(a: { x: number; y: number; w: number; h: number }, o: Obstacle): boolean {
@@ -247,20 +263,82 @@ function hits(a: { x: number; y: number; w: number; h: number }, o: Obstacle): b
   return a.x < ox + ow && a.x + a.w > ox && a.y < oy + oh && a.y + a.h > oy
 }
 
+/**
+ * Acción que exige cada obstáculo. El generador la usa para no crear
+ * combinaciones sin salida (saltar justo cuando toca agacharse, etc.).
+ */
+export const OBSTACLE_ACTION: Record<ObstacleKind, 'jump' | 'duck'> = {
+  paper: 'jump',
+  books: 'jump',
+  meteor: 'jump',
+  plane: 'duck',
+  rocket: 'duck',
+  satellite: 'duck',
+  ufo: 'duck',
+}
+
+/** Velocidad relativa de cada obstáculo espacial respecto a la del mundo. */
+const SPACE_MULT = { paper: 1.3, rocket: 1.55, meteor: 1.4, satellite: 1.2, ufo: 1.35 } as const
+
+/** Margen de reacción mínimo entre dos obstáculos consecutivos, en segundos. */
+const REACT_GAP = { afterJump: 1.0, duck: 0.6 } as const
+
+/** Velocidad horizontal propia del obstáculo respecto a la pantalla (unidades/s). */
+function obstacleSpeed(s: SimState, o: { kind: ObstacleKind; vmul?: number }): number {
+  return o.kind === 'plane' ? s.speed + PLANE_GLIDE : s.speed * (o.vmul ?? 1)
+}
+
+/**
+ * Intervalo de tiempo (desde ahora) durante el que el obstáculo se solapa con el
+ * personaje: de que su borde izquierdo toca al personaje a que su borde derecho
+ * lo deja atrás.
+ */
+export function obstacleWindow(
+  s: SimState,
+  o: { kind: ObstacleKind; vmul?: number; x: number; w: number },
+): [number, number] {
+  const v = Math.max(1, obstacleSpeed(s, o))
+  return [(o.x - (WORLD.playerX + PLAYER.w)) / v, (o.x + o.w - WORLD.playerX) / v]
+}
+
+/** `true` si existe tiempo para reaccionar entre el candidato y todo lo que ya viene. */
+function hasRoom(s: SimState, cand: { kind: ObstacleKind; vmul?: number; x: number; w: number }): boolean {
+  const [a0, a1] = obstacleWindow(s, cand)
+  for (const o of s.obstacles) {
+    const [b0, b1] = obstacleWindow(s, o)
+    const need =
+      OBSTACLE_ACTION[o.kind] === 'jump' || OBSTACLE_ACTION[cand.kind] === 'jump' ? REACT_GAP.afterJump : REACT_GAP.duck
+    if (!(a0 >= b1 + need || b0 >= a1 + need)) return false
+  }
+  return true
+}
+
 function spawn(s: SimState) {
+  // 0 = mundos terrestres · 1 = Espacio · 2 = Beyond (mezcla todo).
+  const zone = s.score >= BEYOND_FROM ? 2 : s.score >= SPACE_FROM ? 1 : 0
   const r = nextRandom(s)
-  const kind: ObstacleKind = r < 0.42 ? 'paper' : r < 0.76 ? 'books' : 'plane'
+  let kind: ObstacleKind
+  if (zone === 0) kind = r < 0.42 ? 'paper' : r < 0.76 ? 'books' : 'plane'
+  else if (zone === 1) kind = r < 0.34 ? 'paper' : r < 0.54 ? 'rocket' : r < 0.74 ? 'meteor' : r < 0.87 ? 'satellite' : 'ufo'
+  else
+    kind =
+      r < 0.16 ? 'paper' : r < 0.26 ? 'books' : r < 0.34 ? 'plane' : r < 0.5 ? 'rocket' : r < 0.66 ? 'meteor' : r < 0.83 ? 'satellite' : 'ufo'
+
   let w: number
   let h: number
   let y: number
   let variant = 0
   let layers = 1
+  let vmul: number | undefined
+  let bobAmp = 0
+  let bobFreq = 0
   if (kind === 'paper') {
     // Proporción real del SVG aprobado: 160 × 140.
     w = 50 + nextRandom(s) * 14
     h = w * (140 / 160)
     y = WORLD.groundY - h
     variant = Math.floor(nextRandom(s) * 3)
+    if (zone > 0) vmul = SPACE_MULT.paper
   } else if (kind === 'books') {
     layers = 2 + Math.floor(nextRandom(s) * 2)
     // Cada cuaderno conserva la proporción del SVG base (165 × 45).
@@ -269,7 +347,7 @@ function spawn(s: SimState) {
     h = bookH + (layers - 1) * 15
     y = WORLD.groundY - h
     variant = Math.floor(nextRandom(s) * 2)
-  } else {
+  } else if (kind === 'plane') {
     // Avión C: 210 × 130. Vuela bajo para obligar a agacharse.
     w = 92 + nextRandom(s) * 16
     h = w * (130 / 210)
@@ -282,8 +360,63 @@ function spawn(s: SimState) {
       s.nextSpawnAt = s.distance + 240
       return
     }
+  } else if (kind === 'rocket') {
+    // Se esquiva agachándose: su borde inferior queda entre la altura del
+    // personaje agachado (22) y la del erguido (44).
+    w = 86
+    h = 38
+    y = WORLD.groundY - (28 + nextRandom(s) * 6) - h
+    vmul = SPACE_MULT.rocket
+  } else if (kind === 'meteor') {
+    // Obstáculo bajo que se salta; flota unas unidades arriba y abajo.
+    w = 48
+    h = 46
+    y = WORLD.groundY - (10 + nextRandom(s) * 3) - h
+    vmul = SPACE_MULT.meteor
+    bobAmp = 5
+    bobFreq = 0.9
+  } else if (kind === 'satellite') {
+    w = 108
+    h = 40
+    y = WORLD.groundY - (28 + nextRandom(s) * 4) - h
+    vmul = SPACE_MULT.satellite
+    bobAmp = 4
+    bobFreq = 0.8
+  } else {
+    // OVNI: la oscilación (±5) nunca deja su borde inferior bajo 25, por encima
+    // del personaje agachado.
+    w = 92
+    h = 34
+    y = WORLD.groundY - (30 + nextRandom(s) * 4) - h
+    vmul = SPACE_MULT.ufo
+    bobAmp = 5
+    bobFreq = 1.7
   }
-  s.obstacles.push({ id: s.nextId++, kind, x: SPAWN_X, y, w, h, variant, layers })
+  // La fase solo se sortea en el espacio: la secuencia terrestre no cambia.
+  const phase = zone > 0 ? nextRandom(s) * Math.PI * 2 : 0
+  const cand: Obstacle = {
+    id: s.nextId,
+    kind,
+    x: SPAWN_X,
+    y,
+    w,
+    h,
+    variant,
+    layers,
+    vmul,
+    phase,
+    baseY: y,
+    bobAmp,
+    bobFreq,
+  }
+  // Con velocidades propias distintas, un obstáculo rápido alcanzaría a uno lento:
+  // si no hay tiempo de reaccionar entre ambos, se espera un poco más.
+  if (zone > 0 && !hasRoom(s, cand)) {
+    s.nextSpawnAt = s.distance + 140
+    return
+  }
+  s.nextId++
+  s.obstacles.push(cand)
   // Separación en segundos, no en píxeles: la dificultad se mantiene al subir la velocidad.
   const gap = s.speed * (0.72 + nextRandom(s) * 0.5)
   s.nextSpawnAt = s.distance + Math.max(220, gap)
@@ -365,7 +498,11 @@ export function advance(s: SimState, dt: number, ghost = false) {
 
   // El mundo se desplaza bajo el personaje. El avión, además, avanza hacia el
   // jugador (vuela), así que se mueve algo más rápido que el fondo.
-  for (const o of s.obstacles) o.x -= o.kind === 'plane' ? dx + PLANE_GLIDE * dt : dx
+  for (const o of s.obstacles) {
+    o.x -= o.kind === 'plane' ? dx + PLANE_GLIDE * dt : dx * (o.vmul ?? 1)
+    // Oscilación vertical determinista: depende del tiempo de simulación.
+    if (o.bobAmp) o.y = (o.baseY ?? o.y) - o.bobAmp * Math.sin(s.t * (o.bobFreq ?? 0) + (o.phase ?? 0))
+  }
   for (const p of s.platforms) p.x -= dx
 
   // Aterrizaje: primero el eje X (suelo), después una plataforma si venía
