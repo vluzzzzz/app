@@ -158,7 +158,7 @@ const bropPayload = () => ({
   best: bropState.best,
   month_best: bropState.month_best,
   season: bropState.season,
-  physics_version: 3,
+  physics_version: 4,
 })
 const personalizationPayload = () => ({
   frame: unlocks.frame,
@@ -520,7 +520,7 @@ export async function mockCall(action: string, d: Record<string, unknown>): Prom
       if (!bropState.unlocked) throw new SocialError('BROP_BLOQUEADO')
       const seed = 100000 + (++seq) * 7919
       bropState.active = { id: `mock-${seq}`, seed, started: Date.now() }
-      return { session: bropState.active.id, seed, physics_version: 3, started_at: new Date().toISOString() }
+      return { session: bropState.active.id, seed, physics_version: 4, started_at: new Date().toISOString() }
     }
     case 'bropFinish': {
       if (!bropState.active) throw new SocialError('PARTIDA_YA_CERRADA')

@@ -188,6 +188,33 @@ describe('Brop · motor determinista', () => {
     expect(s.supportPlatform).toBeNull()
   })
 
+  it('los aviones nunca se cruzan con una plataforma', () => {
+    // El personaje se mantiene arriba para que nada muera y el mundo siga
+    // generando plataformas y aviones durante tres minutos.
+    const s = createState(20260401)
+    const platforms = new Set<number>()
+    const planes = new Set<number>()
+    const clashes: string[] = []
+    for (let i = 0; i < 120 * 180; i++) {
+      s.py = 200
+      s.vy = 0
+      s.grounded = false
+      s.ducking = false
+      advance(s, 1 / 120)
+      for (const p of s.platforms) platforms.add(p.id)
+      for (const o of s.obstacles) {
+        if (o.kind !== 'plane') continue
+        planes.add(o.id)
+        for (const p of s.platforms) {
+          if (o.x < p.x + p.w && o.x + o.w > p.x) clashes.push(`${o.id}-${p.id}`)
+        }
+      }
+    }
+    expect(platforms.size).toBeGreaterThan(0)
+    expect(planes.size).toBeGreaterThan(0)
+    expect(clashes).toEqual([])
+  })
+
   it('el servidor rechaza coleccionables inflados y suma los validados', () => {
     const seed = 441
     const replay = simulate(seed, [], 30)

@@ -13,7 +13,7 @@
  * pueden alterar las cajas de colisión ni la puntuación.
  */
 
-export const PHYSICS_VERSION = 3
+export const PHYSICS_VERSION = 4
 
 /** Coordenadas del prototipo visual aprobado (720 × 290). */
 export const WORLD = { w: 720, h: 290, groundY: 248, playerX: 112 }
@@ -248,6 +248,13 @@ function spawn(s: SimState) {
     const bottom = 28 + nextRandom(s) * 12
     y = WORLD.groundY - bottom - h
     variant = Math.floor(nextRandom(s) * 2)
+    // Los planos no pueden cruzarse con una plataforma: el personaje que corre
+    // arriba quedaría dentro del avión sin poder esquivarlo.
+    const spawnX = WORLD.w + 24
+    if (s.platforms.some((p) => spawnX < p.x + p.w + 140 && spawnX + w > p.x - 140)) {
+      s.nextSpawnAt = s.distance + 240
+      return
+    }
   }
   s.obstacles.push({ id: s.nextId++, kind, x: WORLD.w + 24, y, w, h, variant, layers })
   // Separación en segundos, no en píxeles: la dificultad se mantiene al subir la velocidad.
@@ -257,9 +264,20 @@ function spawn(s: SimState) {
 
 function spawnPlatform(s: SimState) {
   const variant = Math.floor(nextRandom(s) * 3)
+  const spawnX = WORLD.w + 36
+  // Si un avión ya ocupa esa franja, la plataforma espera: se mueven juntos y
+  // el cruce sería permanente.
+  if (
+    s.obstacles.some(
+      (o) => o.kind === 'plane' && spawnX < o.x + o.w + 140 && spawnX + PLATFORM.width > o.x - 140,
+    )
+  ) {
+    s.nextPlatformAt = s.distance + 700
+    return
+  }
   const platform: Platform = {
     id: s.nextPlatformId++,
-    x: WORLD.w + 36,
+    x: spawnX,
     y: WORLD.groundY - PLATFORM.rise,
     w: PLATFORM.width,
     h: PLATFORM.height,
