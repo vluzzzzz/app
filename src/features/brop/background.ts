@@ -562,6 +562,7 @@ function drawNotebookDetails(
   cam: BackdropCamera,
   distance: number,
   st: { notes: string; grid: string },
+  alpha: number,
 ) {
   // Cuadrícula de 20 unidades; se desplaza con el mundo.
   ctx.strokeStyle = st.grid
@@ -584,7 +585,7 @@ function drawNotebookDetails(
 
   for (const layer of NOTE_LAYERS) {
     ctx.save()
-    ctx.globalAlpha = layer.alpha
+    ctx.globalAlpha = layer.alpha * alpha
     ctx.strokeStyle = st.notes
     ctx.fillStyle = st.notes
     ctx.lineCap = 'round'
@@ -608,7 +609,7 @@ function drawNotebookDetails(
   }
 
   ctx.save()
-  ctx.globalAlpha = 0.28
+  ctx.globalAlpha = 0.28 * alpha
   ctx.fillStyle = st.notes
   ctx.textBaseline = 'top'
   for (let i = 0; i < DETAIL_TEXT.length; i++) {
@@ -828,7 +829,7 @@ export function drawBackdrop(
 
   drawBase(ctx, stops, cam, scale)
 
-  if (world === 'notebook') drawNotebookDetails(ctx, cam, clock.distance, { notes: def.notes, grid: '#DCE2E6' })
+  if (world === 'notebook') drawNotebookDetails(ctx, cam, clock.distance, { notes: def.notes, grid: '#DCE2E6' }, alpha)
 
   const art = artFor(world)
   if (art.far.status === 'ready' && art.far.canvas) {
@@ -837,7 +838,8 @@ export function drawBackdrop(
   if (world === 'beyond') drawBeyondHaze(ctx, cam, scale, bgW, tint, alpha)
 
   if (art.near.status === 'ready' && art.near.canvas) {
-    const dy = (clock.sink ?? 0) * bgH * 0.6
+    // 18 unidades extra hacia abajo: los edificios llegan hasta la pista.
+    const dy = (clock.sink ?? 0) * bgH * 0.6 + 18 * scale
     drawTiled(ctx, art.near.canvas, bgW, bgH, cam.topY + dy, clock.reduced ? 0 : clock.distance * 0.55, cam.visibleW)
   }
 

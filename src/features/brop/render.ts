@@ -366,7 +366,11 @@ function drawCollectible(
   p: Platform,
   c: Collectible,
   st: Style,
+  dark: boolean,
+  cam: Camera,
 ) {
+  // En fondos oscuros los Brods van en blanco para no perderse.
+  const ink = dark ? '#FFFFFF' : st.ink
   const baseX = p.x + c.dx
   const baseY = p.y - PLATFORM.lift
   if (c.taken) {
@@ -374,11 +378,41 @@ function drawCollectible(
     if (age < 0.38) {
       ctx.save()
       ctx.globalAlpha = Math.max(0, 1 - age / 0.38)
-      ctx.strokeStyle = st.ink
+      ctx.strokeStyle = ink
       ctx.lineWidth = 1.6
       ctx.beginPath()
       ctx.arc(baseX, baseY, 9 + age * 46, 0, Math.PI * 2)
       ctx.stroke()
+      ctx.restore()
+    }
+    if (age < 0.95) {
+      // «+1 Brod» sube desde donde estaba y el Brod vuela al contador del HUD.
+      const tx = 36 / cam.scale
+      const ty = (98 - cam.offsetY) / cam.scale
+      const e = Math.min(1, age / 0.75)
+      const ease = e * e * (3 - 2 * e)
+      const fx = baseX + (tx - baseX) * ease
+      const fy = baseY + (ty - baseY) * ease - Math.sin(ease * Math.PI) * 28
+      ctx.save()
+      ctx.globalAlpha = Math.max(0, 1 - ease * ease * ease)
+      ctx.translate(fx - 8, fy - 8)
+      ctx.scale((16 / 24) * (1 - 0.35 * ease), (16 / 24) * (1 - 0.35 * ease))
+      ctx.fillStyle = ink
+      ctx.fill(BROD_PATH)
+      ctx.restore()
+
+      const rise = age * 34
+      ctx.save()
+      ctx.globalAlpha = Math.max(0, 1 - age / 0.95)
+      ctx.font = '700 13px Inter, "Segoe UI", Arial, sans-serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.lineJoin = 'round'
+      ctx.lineWidth = 3.2
+      ctx.strokeStyle = dark ? 'rgba(8,12,28,0.65)' : 'rgba(255,255,255,0.8)'
+      ctx.strokeText('+1 Brod', baseX, baseY - 18 - rise)
+      ctx.fillStyle = ink
+      ctx.fillText('+1 Brod', baseX, baseY - 18 - rise)
       ctx.restore()
     }
     return
@@ -388,15 +422,15 @@ function drawCollectible(
   ctx.save()
   ctx.translate(baseX - size / 2, y - size / 2)
   ctx.scale(size / 24, size / 24)
-  ctx.fillStyle = st.ink
+  ctx.fillStyle = ink
   ctx.fill(BROD_PATH)
   ctx.restore()
 }
 
-function drawPlatforms(ctx: CanvasRenderingContext2D, s: SimState, vis: Visual, st: Style) {
+function drawPlatforms(ctx: CanvasRenderingContext2D, s: SimState, vis: Visual, st: Style, dark: boolean, cam: Camera) {
   for (const p of s.platforms) {
     drawPlatformArt(ctx, p, st)
-    for (const c of p.collectibles) drawCollectible(ctx, s, vis, p, c, st)
+    for (const c of p.collectibles) drawCollectible(ctx, s, vis, p, c, st, dark, cam)
   }
 }
 
@@ -650,7 +684,20 @@ export function drawScene(
   // 6. Plano jugable: idéntico en todos los mundos. El cuaderno es una hoja
   //    plana: no lleva pista, solo el eje X sobre el papel.
   const notebook = scene.world === 'notebook'
-  if (!notebook) drawTrack(ctx, s, cam)
+  // La pista entra y sale con un fundido al pasar por Cuaderno (que no la lleva).
+  const trackAlpha = notebook
+    ? scene.previous && scene.mix < 1
+      ? 1 - scene.mix
+      : 0
+    : scene.previous === 'notebook' && scene.mix < 1
+      ? scene.mix
+      : 1
+  if (trackAlpha > 0.001) {
+    ctx.save()
+    ctx.globalAlpha = trackAlpha
+    drawTrack(ctx, s, cam)
+    ctx.restore()
+  }
   drawXAxis(ctx, s, cam, st, true)
   {
     // El eje Y solo crece si se SALTA desde una estructura (vy < 0 al despegar);
@@ -664,7 +711,7 @@ export function drawScene(
     vis.axisLift += (target - vis.axisLift) * 0.25
     drawYAxis(ctx, vis, cam, st)
   }
-  drawPlatforms(ctx, s, vis, st)
+  drawPlatforms(ctx, s, vis, st, scene.tone === 'dark', cam)
 
   for (const o of s.obstacles) drawObstacle(ctx, o, st, vis.t)
   drawPlayer(ctx, s, vis, st, scene.previous ? 1 : scene.tone === 'dark' ? 1 : 0.35)

@@ -37,6 +37,7 @@ import {
   type WorldId,
 } from '../features/brop/worlds'
 import { preloadWorldArt } from '../features/brop/background'
+import { playChime, unlockAudio } from '../features/brop/sound'
 import { createDemoState, demoControl } from '../features/brop/demo'
 import { Avatar } from '../features/social/ui'
 import {
@@ -73,6 +74,16 @@ const DEMO_SEED = 20260314
 
 /** Orden en que la demo del menú recorre los seis mundos. */
 const DEMO_WORLDS: WorldId[] = WORLDS.map((w) => w.id)
+
+/** El reloj de Beyond arranca al entrar, así que siempre empieza en la paleta violeta. */
+function beyondFor(ref: { current: number | null }, active: boolean, t: number, low: boolean) {
+  if (!active) {
+    ref.current = null
+    return undefined
+  }
+  if (ref.current == null) ref.current = t
+  return beyondAt(t - ref.current, low)
+}
 
 const smooth = (t: number) => {
   const x = Math.min(1, Math.max(0, t))
@@ -156,6 +167,18 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   const [starting, setStarting] = useState(false)
   const [showControls, setShowControls] = useState(true)
   const [hudDark, setHudDark] = useState(false)
+  const [thousand, setThousand] = useState<{ id: number; value: number } | null>(null)
+  const [soundOn, setSoundOn] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('brop.sound') !== '0'
+    } catch {
+      return true
+    }
+  })
+  const soundRef = useRef(soundOn)
+  const beyondT0Ref = useRef<number | null>(null)
+  const lastThousandRef = useRef(0)
+  const thousandTimer = useRef<number | null>(null)
   const [reduced, setReduced] = useState<boolean>(() => {
     try {
       const user = localStorage.getItem('brop.reduced') === '1'
@@ -213,6 +236,14 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   useEffect(() => {
     unlockedRef.current = !!server?.unlocked
   }, [server])
+  useEffect(() => {
+    soundRef.current = soundOn
+    try {
+      localStorage.setItem('brop.sound', soundOn ? '1' : '0')
+    } catch {
+      /* sin storage */
+    }
+  }, [soundOn])
   useEffect(() => {
     reducedRef.current = reduced
     try {
@@ -287,7 +318,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       } else {
         tr = { world: dbg.world, ...fadeTo(dbg.world) }
       }
-      const beyond = tr.world === 'beyond' ? beyondAt(v.t, low) : undefined
+      const beyond = beyondFor(beyondT0Ref, tr.world === 'beyond', v.t, low)
       const seed = sessionRef.current?.seed ?? DEMO_SEED
       const scene: Scene = {
         world: tr.world,
@@ -305,7 +336,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       const v = demoVisRef.current
       const world = dbg.world === 'auto' ? demoWorldRef.current : dbg.world
       const fade = fadeTo(world)
-      const beyond = world === 'beyond' ? beyondAt(v.t, low) : undefined
+      const beyond = beyondFor(beyondT0Ref, world === 'beyond', v.t, low)
       const scene: Scene = {
         world,
         previous: fade.previous,
@@ -523,10 +554,19 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
         const sc = Math.floor(s.score)
         setLiveScore(sc)
         setLiveBrods(s.collected)
+        // Cada 1.000 puntos: aviso en pantalla y un sonido corto.
+        const k = Math.floor(sc / 1000)
+        if (k > lastThousandRef.current) {
+          lastThousandRef.current = k
+          if (thousandTimer.current) window.clearTimeout(thousandTimer.current)
+          setThousand({ id: now, value: k * 1000 })
+          thousandTimer.current = window.setTimeout(() => setThousand(null), 1300)
+          if (soundRef.current) playChime()
+        }
         // Tono del HUD según el fondo del momento (Beyond alterna claro/oscuro).
         const forced = debugRef.current.world
         const world = forced === 'auto' ? worldForScore(s.score) : forced
-        const beyond = world === 'beyond' ? beyondAt(v.t, reducedRef.current) : undefined
+        const beyond = beyondFor(beyondT0Ref, world === 'beyond', v.t, reducedRef.current)
         setHudDark(hudToneFor(world, beyond) === 'dark')
         const upcoming = nextWorldId(world)
         if (upcoming) preloadWorldArt(world, upcoming)
@@ -549,6 +589,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
 
   const startRun = useCallback(async () => {
     if (phaseRef.current === 'playing' || startingRef.current) return
+    unlockAudio()
     startingRef.current = true
     setStarting(true)
     try {
@@ -573,6 +614,8 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       finishedRef.current = false
       liveRewardRef.current = 0
       debugUsedRef.current = debugRef.current.ghost
+      lastThousandRef.current = 0
+      setThousand(null)
       // El cuaderno es el primer mundo; deja listo también el siguiente.
       preloadWorldArt('notebook', 'sky')
       setHudDark(false)
@@ -796,6 +839,24 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
             )}
           </AnimatePresence>
 
+          <AnimatePresence>
+            {thousand && (
+              <motion.div
+                key={thousand.id}
+                initial={{ opacity: 0, y: 8, scale: 0.92 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.28, ease: 'easeOut' }}
+                className={`pointer-events-none absolute left-1/2 top-[9%] z-20 -translate-x-1/2 text-center ${darkStage ? 'text-white' : 'text-ink'}`}
+              >
+                <span className="block text-[28px] font-black leading-none tabular-nums tracking-[-0.02em] sm:text-[34px]">
+                  {thousand.value.toLocaleString('es-CL')}
+                </span>
+                <span className="mt-1 block text-[10.5px] font-semibold uppercase tracking-[0.22em] opacity-60">puntos</span>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
           {showControls && (
             <div className="pointer-events-none absolute inset-x-0 bottom-28 flex justify-center sm:bottom-8">
               <p className="rounded-full bg-white/50 px-3 py-1 text-[11px] font-medium text-ink/55 backdrop-blur-sm dark:bg-black/30">
@@ -858,7 +919,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
               <Ranking cat={cat} setCat={setCat} ranking={ranking} />
             )}
             {panel === 'characters' && <Characters />}
-            {panel === 'settings' && <Settings reduced={reduced} onReduced={setReduced} />}
+            {panel === 'settings' && <Settings reduced={reduced} onReduced={setReduced} sound={soundOn} onSound={setSoundOn} />}
             {panel === 'gate' && (
               <Gate
                 server={server}
@@ -1231,7 +1292,17 @@ function Characters() {
   )
 }
 
-function Settings({ reduced, onReduced }: { reduced: boolean; onReduced: (v: boolean) => void }) {
+function Settings({
+  reduced,
+  onReduced,
+  sound,
+  onSound,
+}: {
+  reduced: boolean
+  onReduced: (v: boolean) => void
+  sound: boolean
+  onSound: (v: boolean) => void
+}) {
   return (
     <section className="space-y-5">
       <div>
@@ -1262,6 +1333,26 @@ function Settings({ reduced, onReduced }: { reduced: boolean; onReduced: (v: boo
           >
             <span
               className={`absolute top-0.5 h-5 w-5 rounded-full bg-surface shadow-sm transition-transform ${reduced ? 'translate-x-[18px]' : 'translate-x-0.5'}`}
+            />
+          </span>
+        </button>
+      </div>
+      <div>
+        <h3 className="text-[13px] font-semibold text-ink">Sonido</h3>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={sound}
+          onClick={() => onSound(!sound)}
+          className="mt-2 flex w-full items-center justify-between gap-4 rounded-2xl bg-ink/[0.04] p-4 text-left transition-colors hover:bg-ink/[0.06]"
+        >
+          <span>
+            <span className="block text-[13.5px] font-semibold text-ink">Aviso sonoro cada 1.000 puntos</span>
+            <span className="mt-0.5 block text-[12px] leading-snug text-ink/45">Un sonido corto al cruzar cada mil puntos.</span>
+          </span>
+          <span className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${sound ? 'bg-ink' : 'bg-ink/20'}`}>
+            <span
+              className={`absolute top-0.5 h-5 w-5 rounded-full bg-surface shadow-sm transition-transform ${sound ? 'translate-x-[18px]' : 'translate-x-0.5'}`}
             />
           </span>
         </button>
