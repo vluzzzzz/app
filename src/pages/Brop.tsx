@@ -23,12 +23,18 @@ import {
   type BropInput,
   type SimState,
 } from '../features/brop/engine'
+import { drawScene, type Scene, type Visual } from '../features/brop/render'
 import {
-  drawScene,
-  scenarioForScore,
-  type ScenarioId,
-  type Visual,
-} from '../features/brop/render'
+  ambientForDemo,
+  ambientForScore,
+  beyondAt,
+  hudToneFor,
+  worldForScore,
+  worldTransitionForScore,
+  WORLDS,
+  type WorldId,
+} from '../features/brop/worlds'
+import { preloadWorldArt } from '../features/brop/background'
 import { createDemoState, demoControl } from '../features/brop/demo'
 import { Avatar } from '../features/social/ui'
 import {
@@ -62,7 +68,17 @@ const CATS: { id: Category; label: string }[] = [
   { id: 'university', label: 'Universidad' },
 ]
 
-const DEMO_SCENARIOS: ScenarioId[] = ['sky', 'notebook', 'sunset', 'space']
+/** Semilla fija de la demo del menú: sus eventos ambientales son reproducibles. */
+const DEMO_SEED = 20260314
+
+/** Orden en que la demo del menú recorre los seis mundos. */
+const DEMO_WORLDS: WorldId[] = WORLDS.map((w) => w.id)
+
+/** Mundo siguiente (para precargar su arte antes del cruce de umbral). */
+function nextWorldId(world: WorldId): WorldId | undefined {
+  const i = WORLDS.findIndex((w) => w.id === world)
+  return i >= 0 && i < WORLDS.length - 1 ? WORLDS[i + 1].id : undefined
+}
 
 const seasonLabel = (season: string) => {
   const [y, m] = season.split('-').map(Number)
@@ -107,6 +123,17 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   const [ranking, setRanking] = useState<BropRanking | null>(null)
   const [starting, setStarting] = useState(false)
   const [showControls, setShowControls] = useState(true)
+  const [hudDark, setHudDark] = useState(false)
+  const [reduced, setReduced] = useState<boolean>(() => {
+    try {
+      const user = localStorage.getItem('brop.reduced') === '1'
+      const os = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+      return user || os
+    } catch {
+      return false
+    }
+  })
+  const reducedRef = useRef(reduced)
   const startingRef = useRef(false)
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -114,7 +141,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   const visRef = useRef<Visual>(emptyVisual())
   const demoStateRef = useRef<SimState>(createDemoState())
   const demoVisRef = useRef<Visual>(emptyVisual())
-  const demoScenarioRef = useRef<ScenarioId>('sky')
+  const demoWorldRef = useRef<WorldId>('notebook')
   const inputsRef = useRef<BropInput[]>([])
   const sessionRef = useRef<{ id: string; seed: number } | null>(null)
   const phaseRef = useRef<Phase>(phase)
@@ -141,6 +168,24 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   useEffect(() => {
     unlockedRef.current = !!server?.unlocked
   }, [server])
+  useEffect(() => {
+    reducedRef.current = reduced
+    try {
+      localStorage.setItem('brop.reduced', reduced ? '1' : '0')
+    } catch {
+      /* sin storage */
+    }
+  }, [reduced])
+  // `prefers-reduced-motion` del sistema fuerza el modo de bajo movimiento.
+  useEffect(() => {
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    if (!mq) return
+    const apply = () => {
+      if (mq.matches) setReduced(true)
+    }
+    mq.addEventListener('change', apply)
+    return () => mq.removeEventListener('change', apply)
+  }, [])
 
   const draw = useCallback(() => {
     const c = canvasRef.current
@@ -150,10 +195,38 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     if (rect.width < 2 || rect.height < 2) return
     const dpr = Math.min(2, window.devicePixelRatio || 1)
     const vp = { width: rect.width, height: rect.height, dpr }
+    const low = reducedRef.current
     if (phaseRef.current === 'playing' || phaseRef.current === 'over') {
-      drawScene(ctx, stateRef.current, visRef.current, scenarioForScore(stateRef.current.score), vp)
+      const s = stateRef.current
+      const v = visRef.current
+      const tr = worldTransitionForScore(s.score)
+      const beyond = tr.world === 'beyond' ? beyondAt(v.t, low) : undefined
+      const seed = sessionRef.current?.seed ?? DEMO_SEED
+      const scene: Scene = {
+        world: tr.world,
+        previous: tr.previous,
+        mix: tr.mix,
+        beyond,
+        ambient: ambientForScore(seed, s.score, s.speed, low),
+        tone: hudToneFor(tr.world, beyond),
+        reduced: low,
+      }
+      drawScene(ctx, s, v, scene, vp)
     } else {
-      drawScene(ctx, demoStateRef.current, demoVisRef.current, demoScenarioRef.current, vp)
+      const s = demoStateRef.current
+      const v = demoVisRef.current
+      const world = demoWorldRef.current
+      const beyond = world === 'beyond' ? beyondAt(v.t, low) : undefined
+      const scene: Scene = {
+        world,
+        previous: null,
+        mix: 0,
+        beyond,
+        ambient: ambientForDemo(DEMO_SEED, v.t, low),
+        tone: hudToneFor(world, beyond),
+        reduced: low,
+      }
+      drawScene(ctx, s, v, scene, vp)
     }
   }, [])
 
@@ -213,10 +286,11 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     let raf = 0
     let last = performance.now()
     let acc = 0
-    let scenAt = 0
-    let scenIndex = 0
+    let worldAt = 0
+    let worldIndex = Math.max(0, DEMO_WORLDS.indexOf(demoWorldRef.current))
     let deadSince = 0
     const step = 1 / 120
+    preloadWorldArt(demoWorldRef.current, DEMO_WORLDS[(worldIndex + 1) % DEMO_WORLDS.length])
     const loop = (now: number) => {
       if (document.hidden) {
         last = now
@@ -255,12 +329,14 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       if (!s.grounded) v.axisX += (WORLD.playerX - v.axisX) * Math.min(1, dt * 12)
       else if (v.moving) v.axisX = Math.max(-45, v.axisX - (s.speed > 550 ? 440 : 165) * dt)
 
-      // En el menú los escenarios cambian cada pocos segundos.
-      scenAt += dt
-      if (scenAt >= 5) {
-        scenAt = 0
-        scenIndex = (scenIndex + 1) % DEMO_SCENARIOS.length
-        demoScenarioRef.current = DEMO_SCENARIOS[scenIndex]
+      // En el menú los mundos cambian cada pocos segundos para mostrarlos todos.
+      worldAt += dt
+      if (worldAt >= 6) {
+        worldAt = 0
+        worldIndex = (worldIndex + 1) % DEMO_WORLDS.length
+        demoWorldRef.current = DEMO_WORLDS[worldIndex]
+        // Deja listo el arte del siguiente mundo antes de que toque mostrarlo.
+        preloadWorldArt(demoWorldRef.current, DEMO_WORLDS[(worldIndex + 1) % DEMO_WORLDS.length])
       }
       draw()
       raf = requestAnimationFrame(loop)
@@ -352,6 +428,12 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
         const sc = Math.floor(s.score)
         setLiveScore(sc)
         setLiveBrods(s.collected)
+        // Tono del HUD según el fondo del momento (Beyond alterna claro/oscuro).
+        const world = worldForScore(s.score)
+        const beyond = world === 'beyond' ? beyondAt(v.t, reducedRef.current) : undefined
+        setHudDark(hudToneFor(world, beyond) === 'dark')
+        const upcoming = nextWorldId(world)
+        if (upcoming) preloadWorldArt(world, upcoming)
         const rw = bropReward(sc)
         if (rw !== liveRewardRef.current) {
           const delta = rw - liveRewardRef.current
@@ -394,6 +476,9 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       sessionRef.current = { id: s.session, seed: Number(s.seed) }
       finishedRef.current = false
       liveRewardRef.current = 0
+      // El cuaderno es el primer mundo; deja listo también el siguiente.
+      preloadWorldArt('notebook', 'sky')
+      setHudDark(false)
       setLiveScore(0)
       setLiveBrods(0)
       setMilestone(null)
@@ -412,7 +497,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   const goMenu = useCallback(() => {
     demoStateRef.current = createDemoState()
     demoVisRef.current = emptyVisual()
-    demoScenarioRef.current = 'sky'
+    demoWorldRef.current = 'notebook'
     setPanel('none')
     setResult(null)
     setLiveScore(0)
@@ -516,7 +601,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   const balance = useSocial((s) => (s.wallet ? s.wallet.promo + s.wallet.earned : server?.balance ?? 0))
   const season = server?.season ?? ''
   const best = Math.max(server?.best ?? 0, record)
-  const darkStage = phase === 'playing' && scenarioForScore(liveScore) === 'space'
+  const darkStage = phase === 'playing' && hudDark
 
   return (
     <div
@@ -677,7 +762,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
               <Ranking cat={cat} setCat={setCat} ranking={ranking} />
             )}
             {panel === 'characters' && <Characters />}
-            {panel === 'settings' && <Settings />}
+            {panel === 'settings' && <Settings reduced={reduced} onReduced={setReduced} />}
             {panel === 'gate' && (
               <Gate
                 server={server}
@@ -874,7 +959,7 @@ function Characters() {
   )
 }
 
-function Settings() {
+function Settings({ reduced, onReduced }: { reduced: boolean; onReduced: (v: boolean) => void }) {
   return (
     <section className="space-y-5">
       <div>
@@ -884,6 +969,30 @@ function Settings() {
           <li><b className="font-semibold text-ink/75">↓</b> para agacharse y esquivar aviones.</li>
           <li>En el celular, desliza hacia arriba o hacia abajo.</li>
         </ul>
+      </div>
+      <div>
+        <h3 className="text-[13px] font-semibold text-ink">Accesibilidad</h3>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={reduced}
+          onClick={() => onReduced(!reduced)}
+          className="mt-2 flex w-full items-center justify-between gap-4 rounded-2xl bg-ink/[0.04] p-4 text-left transition-colors hover:bg-ink/[0.06]"
+        >
+          <span>
+            <span className="block text-[13.5px] font-semibold text-ink">Reducir efectos visuales</span>
+            <span className="mt-0.5 block text-[12px] leading-snug text-ink/45">
+              Desactiva el movimiento del fondo y los eventos ambientales. No cambia la puntuación ni los Brods.
+            </span>
+          </span>
+          <span
+            className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${reduced ? 'bg-ink' : 'bg-ink/20'}`}
+          >
+            <span
+              className={`absolute top-0.5 h-5 w-5 rounded-full bg-surface shadow-sm transition-transform ${reduced ? 'translate-x-[18px]' : 'translate-x-0.5'}`}
+            />
+          </span>
+        </button>
       </div>
       <div>
         <h3 className="text-[13px] font-semibold text-ink">Recompensas</h3>
@@ -896,7 +1005,7 @@ function Settings() {
       <div>
         <h3 className="text-[13px] font-semibold text-ink">Demostración</h3>
         <p className="mt-2 text-[13px] leading-snug text-ink/55">
-          El fondo del menú es una partida automática. Cambia de escenario cada pocos segundos y no genera puntuación ni Brods.
+          El fondo del menú es una partida automática. Recorre los seis mundos y muestra los eventos ambientales, sin generar puntuación ni Brods.
         </p>
       </div>
     </section>

@@ -7,6 +7,15 @@ import {
   type Platform,
   type SimState,
 } from './engine'
+import {
+  styleFor,
+  TRACK,
+  type AmbientState,
+  type BeyondState,
+  type Style,
+  type WorldId,
+} from './worlds'
+import { applyAmbient, drawBackdrop } from './background'
 
 /**
  * Dibujo vectorial de Brop sobre Canvas 2D.
@@ -14,6 +23,9 @@ import {
  * - Los trazados estáticos se convierten a `Path2D` una sola vez.
  * - La cámara es adaptable: el mundo físico sigue en 720 × 290, pero se muestra
  *   más o menos superficie según el viewport. Jamás cambia la física.
+ * - El fondo (los seis mundos y los eventos ambientales) lo pinta `background.ts`;
+ *   aquí solo se compone sobre el plano jugable, que es idéntico en todos los
+ *   mundos: silueta oscura con filo claro, obstáculos blancos y pista clara.
  * - Las animaciones de Motion Study 03 son solo visuales: la altura real sale
  *   de `state.py`.
  */
@@ -61,20 +73,6 @@ const BROD_PATH = new Path2D(
   'M3.3 4.7H18.6Q19.1 4.7 19.5 5.1L22.55 8.15Q23 8.6 23 9.2V9.6A2.4 2.4 0 0 0 23 14.4V17A2.3 2.3 0 0 1 20.7 19.3H3.3A2.3 2.3 0 0 1 1 17V14.4A2.4 2.4 0 0 0 1 9.6V7A2.3 2.3 0 0 1 3.3 4.7ZM8.15 10.8A1.5 1.5 0 0 1 11.15 10.8V13.2A1.5 1.5 0 0 1 8.15 13.2ZM12.85 10.8A1.5 1.5 0 0 1 15.85 10.8V13.2A1.5 1.5 0 0 1 12.85 13.2ZM18.6 6.3V8.2Q18.6 8.7 19.1 8.7H21.15Q21.7 8.7 21.35 8.3L19 5.95Q18.6 5.6 18.6 6.3Z',
 )
 
-const NOTE_PATHS = {
-  parabola: new Path2D('M65 0V135M0 100H140M10 12Q65 190 120 12'),
-  triangle: new Path2D('M10 100H110V15ZM96 100V86H110'),
-  benzene: new Path2D('M50 10L90 33V79L50 102L10 79V33ZM50 20L80 38M80 74L50 92M20 38V74'),
-  circle: new Path2D('M12 60a48 48 0 1 0 96 0a48 48 0 1 0 -96 0M12 60H108M60 12V108M60 60L95 27'),
-  forces: new Path2D(
-    'M20 30H70V80H20ZM70 55H135L125 48M135 55L125 62M45 80V120L39 110M45 120L51 110',
-  ),
-  scales: new Path2D('M65 5V115M30 115H100M5 30H125M25 30L5 75H45ZM105 30L85 75H125Z'),
-  waves: new Path2D('M0 65H140M0 65Q18 0 35 65T70 65T105 65T140 65'),
-  plan: new Path2D('M0 20H145V115H0ZM0 65H70V20M70 65H145M70 65V115M20 115V85H50'),
-  ecg: new Path2D('M0 45H28L40 30L50 75L65 10L80 45H140'),
-} as const
-
 export type Visual = {
   t: number
   phase: number
@@ -90,8 +88,6 @@ export type Visual = {
 export type Viewport = { width: number; height: number; dpr: number }
 export type Camera = { scale: number; offsetY: number; visibleW: number; visibleH: number; topY: number }
 
-export type ScenarioId = 'notebook' | 'sky' | 'sunset' | 'space'
-
 const CAMERA = { refH: 530, minW: 700, maxW: 1180, groundFrac: 0.84 }
 
 export function cameraFor(width: number, height: number): Camera {
@@ -103,334 +99,6 @@ export function cameraFor(width: number, height: number): Camera {
   const visibleH = Math.max(240, height / scale)
   const offsetY = Math.max(1, height) * CAMERA.groundFrac - WORLD.groundY * scale
   return { scale, offsetY, visibleW, visibleH, topY: -offsetY / scale }
-}
-
-/** El escenario real depende de la puntuación; el demo lo cambia aparte. */
-export function scenarioForScore(score: number): ScenarioId {
-  if (score >= 60000) return 'space'
-  if (score >= 40000) return 'sunset'
-  if (score >= 20000) return 'sky'
-  return 'notebook'
-}
-
-type Style = {
-  paper: string
-  grid: string
-  notes: string
-  axes: string
-  numbers: string
-  ink: string
-  outline: string
-  white: string
-  shadeA: string
-  shadeB: string
-  wind: string
-  dark: boolean
-}
-
-export function styleFor(scenario: ScenarioId): Style {
-  if (scenario === 'sky') {
-    return {
-      paper: '#EAF4FB',
-      grid: '#CFE3F2',
-      notes: '#7B93A6',
-      axes: '#6B8294',
-      numbers: '#7A90A0',
-      ink: '#191919',
-      outline: '#222222',
-      white: '#FFFFFF',
-      shadeA: '#E5E5E5',
-      shadeB: '#D5D5D5',
-      wind: '#AAA8A0',
-      dark: false,
-    }
-  }
-  if (scenario === 'sunset') {
-    return {
-      paper: '#F9E9D9',
-      grid: '#EBD6C4',
-      notes: '#9B8574',
-      axes: '#8A7363',
-      numbers: '#967F6E',
-      ink: '#1E1A18',
-      outline: '#2A2420',
-      white: '#FFF8F1',
-      shadeA: '#EDE0D2',
-      shadeB: '#DDCBBB',
-      wind: '#C0AC9A',
-      dark: false,
-    }
-  }
-  if (scenario === 'space') {
-    return {
-      paper: '#121725',
-      grid: '#1E2638',
-      notes: '#8491AD',
-      axes: '#8A96AD',
-      numbers: '#7F8BA3',
-      ink: '#F2F4F8',
-      outline: '#E8ECF5',
-      white: '#1A2030',
-      shadeA: '#222A3B',
-      shadeB: '#2B3448',
-      wind: '#6E7A93',
-      dark: true,
-    }
-  }
-  return {
-    paper: '#FAF9F5',
-    grid: '#DCE2E6',
-    notes: '#89959E',
-    axes: '#78848E',
-    numbers: '#87929A',
-    ink: '#191919',
-    outline: '#222222',
-    white: '#FFFFFF',
-    shadeA: '#E8E8E8',
-    shadeB: '#D8D8D8',
-    wind: '#AAA8A0',
-    dark: false,
-  }
-}
-
-type NoteItem = {
-  key: keyof typeof NOTE_PATHS
-  x: number
-  y: number
-  s: number
-  label?: string
-  lx?: number
-  ly?: number
-}
-
-const NOTE_SPAN = 2350
-
-const NOTE_LAYERS: { alpha: number; speed: number; items: NoteItem[] }[] = [
-  {
-    alpha: 0.25,
-    speed: 0.13,
-    items: [
-      { key: 'parabola', x: 90, y: 42, s: 0.62, label: 'f(x) = x²', lx: 22, ly: 137 },
-      { key: 'circle', x: 590, y: 34, s: 0.58, label: 'A = πr²', lx: 58, ly: 137 },
-      { key: 'benzene', x: 1090, y: 38, s: 0.62, label: 'C₆H₆', lx: 44, ly: 120 },
-      { key: 'plan', x: 1570, y: 40, s: 0.62 },
-      { key: 'forces', x: 1980, y: 47, s: 0.6, label: 'F = ma', lx: 55, ly: 141 },
-      { key: 'ecg', x: 2450, y: 40, s: 0.7 },
-    ],
-  },
-  {
-    alpha: 0.43,
-    speed: 0.22,
-    items: [
-      { key: 'triangle', x: 230, y: 70, s: 0.66, label: 'a² + b² = c²', lx: 18, ly: 126 },
-      { key: 'scales', x: 760, y: 66, s: 0.62 },
-      { key: 'waves', x: 1180, y: 74, s: 0.68, label: 'v = λf', lx: 52, ly: 105 },
-      { key: 'triangle', x: 1760, y: 62, s: 0.55 },
-      { key: 'parabola', x: 2160, y: 68, s: 0.5 },
-    ],
-  },
-  {
-    alpha: 0.28,
-    speed: 0.18,
-    items: [
-      { key: 'waves', x: 160, y: 116, s: 0.5 },
-      { key: 'ecg', x: 520, y: 110, s: 0.45 },
-      { key: 'circle', x: 900, y: 112, s: 0.4 },
-      { key: 'benzene', x: 1320, y: 104, s: 0.42 },
-      { key: 'forces', x: 1740, y: 104, s: 0.45 },
-      { key: 'plan', x: 2110, y: 108, s: 0.42 },
-    ],
-  },
-]
-
-const DETAIL_TEXT = [
-  { x: 320, y: 96, text: '∫ 2x dx = x² + C' },
-  { x: 680, y: 132, text: 'Δ = b² − 4ac' },
-  { x: 1020, y: 88, text: 'for (int i = 0; i < n; i++)' },
-  { x: 1380, y: 136, text: 'ΣF = 0' },
-  { x: 1690, y: 92, text: 'Art. 1 · igualdad ante la ley' },
-  { x: 2040, y: 126, text: 'pH = −log[H⁺]' },
-  { x: 60, y: 142, text: 'ADN → ARN → proteína' },
-  { x: 2440, y: 108, text: 'PIB = C + I + G + X − M' },
-]
-
-function drawNotebookBase(ctx: CanvasRenderingContext2D, s: SimState, vis: Visual, cam: Camera, st: Style) {
-  ctx.fillStyle = st.paper
-  ctx.fillRect(0, cam.topY, cam.visibleW, cam.visibleH + 80)
-
-  // Cuadrícula de 20 unidades; se desplaza con el mundo.
-  ctx.strokeStyle = st.grid
-  ctx.lineWidth = 0.65
-  const grid = 20
-  const offX = s.distance % grid
-  const startY = Math.ceil((cam.topY - 20) / grid) * grid
-  for (let x = -offX; x < cam.visibleW; x += grid) {
-    ctx.beginPath()
-    ctx.moveTo(x, cam.topY)
-    ctx.lineTo(x, WORLD.groundY)
-    ctx.stroke()
-  }
-  for (let y = startY; y <= WORLD.groundY; y += grid) {
-    ctx.beginPath()
-    ctx.moveTo(0, y)
-    ctx.lineTo(cam.visibleW, y)
-    ctx.stroke()
-  }
-
-  // Apuntes en tres capas. La zona baja queda limpia para leer obstáculos.
-  for (const layer of NOTE_LAYERS) {
-    ctx.save()
-    ctx.globalAlpha = layer.alpha
-    ctx.strokeStyle = st.notes
-    ctx.fillStyle = st.notes
-    ctx.lineCap = 'round'
-    ctx.lineJoin = 'round'
-    for (const item of layer.items) {
-      const x = ((item.x - vis.scroll * layer.speed) % NOTE_SPAN + NOTE_SPAN) % NOTE_SPAN - 280
-      if (x > cam.visibleW + 220 || x < -220) continue
-      ctx.save()
-      ctx.translate(x, item.y)
-      ctx.scale(item.s, item.s)
-      ctx.lineWidth = 1.5 / item.s
-      ctx.stroke(NOTE_PATHS[item.key])
-      ctx.restore()
-      if (item.label) {
-        ctx.font = `italic ${Math.max(10, 13 * item.s)}px Georgia, "Times New Roman", serif`
-        ctx.textBaseline = 'top'
-        ctx.fillText(item.label, x + (item.lx ?? 0) * item.s, item.y + (item.ly ?? 100) * item.s)
-      }
-    }
-    ctx.restore()
-  }
-
-  // Detalles pequeños: anotaciones, código y correcciones.
-  ctx.save()
-  ctx.globalAlpha = 0.28
-  ctx.fillStyle = st.notes
-  ctx.textBaseline = 'top'
-  for (let i = 0; i < DETAIL_TEXT.length; i++) {
-    const d = DETAIL_TEXT[i]
-    const x = ((d.x - vis.scroll * 0.18) % NOTE_SPAN + NOTE_SPAN) % NOTE_SPAN - 280
-    if (x > cam.visibleW + 220 || x < -260) continue
-    ctx.font = i % 3 === 0 ? '12px "Courier New", monospace' : 'italic 12.5px Georgia, "Times New Roman", serif'
-    ctx.fillText(d.text, x, d.y)
-  }
-  ctx.restore()
-}
-
-function drawSkyGradient(ctx: CanvasRenderingContext2D, cam: Camera, stops: [number, string][]) {
-  const grad = ctx.createLinearGradient(0, cam.topY, 0, WORLD.groundY)
-  for (const [at, color] of stops) grad.addColorStop(at, color)
-  ctx.fillStyle = grad
-  ctx.fillRect(0, cam.topY, cam.visibleW, WORLD.groundY - cam.topY)
-}
-
-function drawSky(ctx: CanvasRenderingContext2D, _s: SimState, vis: Visual, cam: Camera) {
-  drawSkyGradient(ctx, cam, [
-    [0, '#D8EDFB'],
-    [0.62, '#F4F1E8'],
-    [1, '#FBF3E6'],
-  ])
-  const span = cam.visibleW + 320
-  ctx.fillStyle = 'rgba(255,255,255,0.66)'
-  for (let i = 0; i < 6; i++) {
-    const x = ((i * 260 + 80 - vis.scroll * 0.08) % span + span) % span - 120
-    const y = 54 + (i % 3) * 27
-    ctx.beginPath()
-    ctx.arc(x, y, 18, 0, Math.PI * 2)
-    ctx.arc(x + 24, y - 8, 22, 0, Math.PI * 2)
-    ctx.arc(x + 50, y, 17, 0, Math.PI * 2)
-    ctx.fill()
-  }
-  // Horizonte de libros tenue.
-  ctx.globalAlpha = 0.28
-  for (let i = 0; i < 8; i++) {
-    const x = ((i * 170 - vis.scroll * 0.16) % span + span) % span - 140
-    const h = 26 + (i % 4) * 14
-    ctx.fillStyle = i % 2 ? '#9DB7CE' : '#B8CADD'
-    ctx.fillRect(x, WORLD.groundY - h, 74, h)
-    ctx.fillStyle = 'rgba(255,255,255,0.35)'
-    ctx.fillRect(x, WORLD.groundY - h, 74, 2)
-  }
-  ctx.globalAlpha = 1
-  // Aviones de papel lejanos.
-  ctx.fillStyle = 'rgba(255,255,255,0.65)'
-  ctx.strokeStyle = 'rgba(70,90,115,0.26)'
-  ctx.lineWidth = 0.8
-  for (let i = 0; i < 3; i++) {
-    const x = ((i * 320 + 140 - vis.scroll * (0.2 + i * 0.03)) % span + span) % span - 120
-    const y = 34 + i * 25
-    ctx.beginPath()
-    ctx.moveTo(x, y)
-    ctx.lineTo(x - 20, y - 6)
-    ctx.lineTo(x - 13, y + 5)
-    ctx.closePath()
-    ctx.fill()
-    ctx.stroke()
-  }
-}
-
-function drawSunset(ctx: CanvasRenderingContext2D, _s: SimState, vis: Visual, cam: Camera) {
-  drawSkyGradient(ctx, cam, [
-    [0, '#3B2A4A'],
-    [0.48, '#C06A6A'],
-    [0.78, '#F2A56B'],
-    [1, '#F8D3A0'],
-  ])
-  const sunX = cam.visibleW * 0.72
-  const sunY = WORLD.groundY - 78
-  ctx.fillStyle = 'rgba(255,225,170,0.9)'
-  ctx.beginPath()
-  ctx.arc(sunX, sunY, 38, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.globalAlpha = 0.22
-  ctx.strokeStyle = '#FFE6C0'
-  ctx.lineWidth = 2
-  for (let i = 0; i < 4; i++) {
-    ctx.beginPath()
-    ctx.arc(sunX, sunY, 54 + i * 18, 0, Math.PI * 2)
-    ctx.stroke()
-  }
-  ctx.globalAlpha = 1
-  // Colinas.
-  const span = cam.visibleW + 260
-  for (let i = 0; i < 4; i++) {
-    const x = ((i * 330 - vis.scroll * 0.11) % span + span) % span - 130
-    ctx.fillStyle = i % 2 ? 'rgba(78,58,78,0.32)' : 'rgba(105,74,82,0.26)'
-    ctx.beginPath()
-    ctx.ellipse(x + 120, WORLD.groundY + 24, 190, 76, 0, Math.PI, Math.PI * 2)
-    ctx.fill()
-  }
-}
-
-function drawSpace(ctx: CanvasRenderingContext2D, _s: SimState, vis: Visual, cam: Camera) {
-  drawSkyGradient(ctx, cam, [
-    [0, '#080B15'],
-    [0.7, '#121A2E'],
-    [1, '#1A2238'],
-  ])
-  const span = cam.visibleW + 200
-  ctx.fillStyle = 'rgba(240,244,255,0.72)'
-  for (let i = 0; i < 46; i++) {
-    const x = ((i * 97 - vis.scroll * 0.03) % span + span) % span
-    const y = 12 + ((i * 53) % Math.max(80, WORLD.groundY - 70))
-    const r = i % 7 === 0 ? 1.5 : i % 3 === 0 ? 1 : 0.7
-    ctx.beginPath()
-    ctx.arc(x, y, r, 0, Math.PI * 2)
-    ctx.fill()
-  }
-  // Planeta lejano.
-  const px = cam.visibleW * 0.78
-  const py = 74
-  ctx.fillStyle = 'rgba(150,170,215,0.18)'
-  ctx.beginPath()
-  ctx.arc(px, py, 42, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.strokeStyle = 'rgba(190,205,240,0.18)'
-  ctx.lineWidth = 1.2
-  ctx.beginPath()
-  ctx.ellipse(px, py, 70, 22, -0.25, 0, Math.PI * 2)
-  ctx.stroke()
 }
 
 function drawXAxis(ctx: CanvasRenderingContext2D, s: SimState, cam: Camera, st: Style, notebook: boolean) {
@@ -483,7 +151,8 @@ function drawYAxis(ctx: CanvasRenderingContext2D, vis: Visual, cam: Camera, st: 
   const base = WORLD.groundY
   const top = base - 158
   ctx.save()
-  ctx.strokeStyle = st.axes
+  // El eje Y acompaña la paleta del mundo (el resto del plano no cambia).
+  ctx.strokeStyle = st.axisY
   ctx.fillStyle = st.numbers
   ctx.lineWidth = 1.2
   ctx.beginPath()
@@ -491,7 +160,7 @@ function drawYAxis(ctx: CanvasRenderingContext2D, vis: Visual, cam: Camera, st: 
   ctx.lineTo(x, top)
   ctx.stroke()
   // Flecha superior.
-  ctx.fillStyle = st.axes
+  ctx.fillStyle = st.axisY
   ctx.beginPath()
   ctx.moveTo(x - 4.5, top + 7)
   ctx.lineTo(x, top - 1)
@@ -831,33 +500,94 @@ function drawVignette(ctx: CanvasRenderingContext2D, vp: Viewport) {
   ctx.fillRect(0, 0, vp.width, vp.height)
 }
 
+/**
+ * Pista: franja clara bajo los pies, idéntica en todos los mundos. Da contraste
+ * constante al plano jugable sobre fondos claros u oscuros y ancla la carrera.
+ * Nunca toca la física: solo se dibuja desde `WORLD.groundY` hacia abajo.
+ */
+function drawTrack(ctx: CanvasRenderingContext2D, s: SimState, cam: Camera) {
+  const top = WORLD.groundY
+  const bottom = cam.topY + cam.visibleH + 80
+  const grad = ctx.createLinearGradient(0, top, 0, Math.min(bottom, top + 130))
+  grad.addColorStop(0, TRACK.top)
+  grad.addColorStop(1, TRACK.bottom)
+  ctx.save()
+  ctx.fillStyle = grad
+  ctx.fillRect(0, top, cam.visibleW, bottom - top)
+  // Filo superior de la pista.
+  ctx.strokeStyle = TRACK.edge
+  ctx.lineWidth = 1.4
+  ctx.beginPath()
+  ctx.moveTo(0, top + 0.5)
+  ctx.lineTo(cam.visibleW, top + 0.5)
+  ctx.stroke()
+  // Marcas de avance: puntos tenues que se desplazan con el mundo.
+  ctx.fillStyle = TRACK.line
+  const gap = 46
+  const offX = ((s.distance * 0.9) % gap + gap) % gap
+  for (let x = -offX; x < cam.visibleW; x += gap) {
+    ctx.beginPath()
+    ctx.ellipse(x, top + 18, 5, 1.4, 0, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.restore()
+}
+
+export type Scene = {
+  /** Mundo actual (por puntuación). */
+  world: WorldId
+  /** Mundo anterior durante el cruce de umbral (null si no hay cruce). */
+  previous: WorldId | null
+  /** 0 → fondo anterior, 1 → fondo nuevo completo. */
+  mix: number
+  /** Estado de la paleta/relojes de Beyond (solo cuando el mundo es `beyond`). */
+  beyond?: BeyondState
+  /** Evento ambiental activo (solo afecta al fondo). */
+  ambient: AmbientState
+  /** Tono del plano jugable: claro u oscuro según la luminancia del fondo. */
+  tone: 'dark' | 'light'
+  /** `true` con «Reducir efectos visuales» o `prefers-reduced-motion`. */
+  reduced: boolean
+}
+
 export function drawScene(
   ctx: CanvasRenderingContext2D,
   s: SimState,
   vis: Visual,
-  scenario: ScenarioId,
+  scene: Scene,
   vp: Viewport,
 ): void {
   const cam = cameraFor(vp.width, vp.height)
-  const st = styleFor(scenario)
+  const st = styleFor(scene.world, scene.tone)
   ctx.setTransform(vp.dpr, 0, 0, vp.dpr, 0, 0)
   ctx.clearRect(0, 0, vp.width, vp.height)
   ctx.translate(0, cam.offsetY)
   ctx.scale(cam.scale, cam.scale)
 
-  if (scenario === 'notebook') drawNotebookBase(ctx, s, vis, cam, st)
-  else if (scenario === 'sky') drawSky(ctx, s, vis, cam)
-  else if (scenario === 'sunset') drawSunset(ctx, s, vis, cam)
-  else drawSpace(ctx, s, vis, cam)
+  // 1-5. Fondo del mundo (gradiente, decoraciones, apuntes, figuras). El cruce
+  //      de umbral es un fundido cosmético: nunca reinicia la partida.
+  const backCam = { visibleW: cam.visibleW, topY: cam.topY }
+  const clock = { time: vis.t, distance: s.distance, reduced: scene.reduced }
+  if (scene.previous && scene.mix < 1) {
+    drawBackdrop(ctx, scene.previous, backCam, { ...clock, alpha: 1 })
+    drawBackdrop(ctx, scene.world, backCam, { ...clock, beyond: scene.beyond, alpha: scene.mix })
+  } else {
+    drawBackdrop(ctx, scene.world, backCam, { ...clock, beyond: scene.beyond, alpha: 1 })
+  }
 
-  drawXAxis(ctx, s, cam, st, scenario === 'notebook')
-  if (scenario === 'notebook') drawYAxis(ctx, vis, cam, st)
+  // El evento ambiental se aplica solo sobre el fondo, antes del plano jugable.
+  applyAmbient(ctx, scene.ambient, backCam, scene.world, scene.beyond, scene.reduced)
+
+  // 6. Plano jugable: idéntico en todos los mundos.
+  drawTrack(ctx, s, cam)
+  drawXAxis(ctx, s, cam, st, scene.world === 'notebook')
+  if (scene.world === 'notebook') drawYAxis(ctx, vis, cam, st)
   drawPlatforms(ctx, s, vis, st)
 
   for (const o of s.obstacles) drawObstacle(ctx, o, st)
   drawPlayer(ctx, s, vis, st)
 
-  // Volver a coordenadas CSS para el viñeteado.
+  // 7. HUD/viñeteado: volver a coordenadas CSS.
   ctx.setTransform(vp.dpr, 0, 0, vp.dpr, 0, 0)
   drawVignette(ctx, vp)
 }
