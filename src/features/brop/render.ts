@@ -95,6 +95,8 @@ export type Visual = {
 export type Viewport = { width: number; height: number; dpr: number }
 export type Camera = { scale: number; offsetY: number; visibleW: number; visibleH: number; topY: number }
 
+const CITY: WorldId[] = ['sky', 'sunset', 'night']
+
 const CAMERA = { refH: 530, minW: 700, maxW: 1180, groundFrac: 0.84 }
 
 export function cameraFor(width: number, height: number): Camera {
@@ -400,7 +402,7 @@ function drawPlatforms(ctx: CanvasRenderingContext2D, s: SimState, vis: Visual, 
 
 const PSCALE = 0.62
 
-function drawPlayer(ctx: CanvasRenderingContext2D, s: SimState, vis: Visual, st: Style) {
+function drawPlayer(ctx: CanvasRenderingContext2D, s: SimState, vis: Visual, st: Style, rim: number) {
   const fast = s.speed > 550
   let sx = 1
   let sy = 1
@@ -493,6 +495,16 @@ function drawPlayer(ctx: CanvasRenderingContext2D, s: SimState, vis: Visual, st:
   ctx.translate(cx, cy)
   ctx.rotate(angle)
   ctx.scale(sx * PSCALE, sy * PSCALE)
+
+  // Halo blanco: se dibuja antes del cuerpo y asoma solo por fuera. En fondos
+  // oscuros y durante los cambios de mundo es más grueso para que Brop no se pierda.
+  ctx.save()
+  ctx.strokeStyle = '#FFFFFF'
+  ctx.globalAlpha = 0.5 + 0.5 * rim
+  ctx.lineWidth = 4 + 7 * rim
+  ctx.lineJoin = 'round'
+  ctx.stroke(BODY_PATH)
+  ctx.restore()
 
   ctx.fillStyle = st.ink
   ctx.fill(BODY_PATH)
@@ -602,12 +614,35 @@ export function drawScene(
   //      de umbral es un fundido cosmético: nunca reinicia la partida.
   const backCam = { visibleW: cam.visibleW, topY: cam.topY }
   const clock = { time: vis.t, distance: s.distance, reduced: scene.reduced }
-  if (scene.previous && scene.mix < 1) {
-    drawBackdrop(ctx, scene.previous, backCam, { ...clock, alpha: 1 })
-    drawBackdrop(ctx, scene.world, backCam, { ...clock, beyond: scene.beyond, alpha: scene.mix })
+  const fading = !!scene.previous && scene.mix < 1
+  const toSpace = fading && scene.world === 'space' && CITY.includes(scene.previous as WorldId)
+  const toSky = fading && scene.world === 'sky' && scene.previous === 'notebook'
+
+  ctx.save()
+  let prevSink = 0
+  let nextSink = 0
+  if (!scene.reduced) {
+    if (toSpace) {
+      // Entrada a Espacio: los edificios se hunden bajo la pista y el fondo
+      // tiembla en la parte central del cruce.
+      const m = scene.mix
+      prevSink = m * m * (3 - 2 * m)
+      const u = Math.min(1, Math.max(0, (m - 0.08) / 0.62))
+      const amp = Math.sin(Math.PI * u) * 4.5
+      ctx.translate(0, (Math.sin(vis.t * 53) + Math.sin(vis.t * 31.7 + 1.3)) * 0.5 * amp)
+    } else if (toSky) {
+      // Entrada a Cielo: la ciudad sube desde abajo.
+      const m = scene.mix
+      nextSink = 1 - m * m * (3 - 2 * m)
+    }
+  }
+  if (fading) {
+    drawBackdrop(ctx, scene.previous as WorldId, backCam, { ...clock, alpha: 1, sink: prevSink })
+    drawBackdrop(ctx, scene.world, backCam, { ...clock, beyond: scene.beyond, alpha: scene.mix, sink: nextSink })
   } else {
     drawBackdrop(ctx, scene.world, backCam, { ...clock, beyond: scene.beyond, alpha: 1 })
   }
+  ctx.restore()
 
   // El evento ambiental se aplica solo sobre el fondo, antes del plano jugable.
   applyAmbient(ctx, scene.ambient, backCam, scene.world, scene.beyond, scene.reduced)
@@ -632,7 +667,7 @@ export function drawScene(
   drawPlatforms(ctx, s, vis, st)
 
   for (const o of s.obstacles) drawObstacle(ctx, o, st, vis.t)
-  drawPlayer(ctx, s, vis, st)
+  drawPlayer(ctx, s, vis, st, scene.previous ? 1 : scene.tone === 'dark' ? 1 : 0.35)
 
   // 7. HUD/viñeteado: volver a coordenadas CSS.
   ctx.setTransform(vp.dpr, 0, 0, vp.dpr, 0, 0)

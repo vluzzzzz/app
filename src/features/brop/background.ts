@@ -36,6 +36,8 @@ type BgClock = {
   reduced?: boolean
   beyond?: BeyondState
   alpha?: number
+  /** 0 = edificios en su sitio, 1 = hundidos bajo la pista. */
+  sink?: number
 }
 
 const RAW: Record<WorldId, string> = {
@@ -281,6 +283,25 @@ function parseFigures(group: string | null): Figure[] {
   return figures
 }
 
+/**
+ * Cielo, Atardecer y Noche comparten la MISMA ciudad (la geometría de
+ * Atardecer) y solo cambian de color. Así, al pasar de un mundo a otro, los
+ * edificios no se reemplazan: se quedan en su sitio y se tiñen.
+ */
+const CITY_SOURCE: WorldId = 'sunset'
+const CITY_COLORS: Partial<Record<WorldId, [string, string]>> = {
+  sky: ['#65ABE4', '#337FC5'],
+  sunset: ['#9D779D', '#715C87'],
+  night: ['#344D79', '#25385D'],
+}
+
+function recolorCity(group: string, world: WorldId): string {
+  const to = CITY_COLORS[world]
+  const from = CITY_COLORS[CITY_SOURCE]
+  if (!to || !from || world === CITY_SOURCE) return group
+  return group.replace(new RegExp(from[0], 'gi'), to[0]).replace(new RegExp(from[1], 'gi'), to[1])
+}
+
 const layerCache = new Map<WorldId, SvgLayers>()
 
 function layersFor(world: WorldId): SvgLayers {
@@ -288,7 +309,8 @@ function layersFor(world: WorldId): SvgLayers {
   if (cached) return cached
   const src = RAW[world]
   const farGroup = extractGroup(src, 'far-layer')
-  const nearGroup = extractGroup(src, 'near-layer')
+  const rawNear = CITY_COLORS[world] ? extractGroup(RAW[CITY_SOURCE], 'near-layer') : extractGroup(src, 'near-layer')
+  const nearGroup = rawNear && CITY_COLORS[world] ? recolorCity(rawNear, world) : rawNear
   const notesGroup = extractGroup(src, 'notes-layer')
   const geometryGroup = extractGroup(src, 'geometry-layer')
   const notesTag = notesGroup ? openingTag(notesGroup) : ''
@@ -426,7 +448,8 @@ function drawBase(
   grad.addColorStop(0.56, stops[1])
   grad.addColorStop(1, stops[2])
   ctx.fillStyle = grad
-  ctx.fillRect(0, cam.topY, cam.visibleW, bottom - cam.topY)
+  // Margen alrededor: durante el temblor el fondo se desplaza unas unidades.
+  ctx.fillRect(-12, cam.topY - 24, cam.visibleW + 24, bottom - cam.topY + 48)
 }
 
 function drawTiled(
@@ -814,7 +837,8 @@ export function drawBackdrop(
   if (world === 'beyond') drawBeyondHaze(ctx, cam, scale, bgW, tint, alpha)
 
   if (art.near.status === 'ready' && art.near.canvas) {
-    drawTiled(ctx, art.near.canvas, bgW, bgH, cam.topY, clock.reduced ? 0 : clock.distance * 0.55, cam.visibleW)
+    const dy = (clock.sink ?? 0) * bgH * 0.6
+    drawTiled(ctx, art.near.canvas, bgW, bgH, cam.topY + dy, clock.reduced ? 0 : clock.distance * 0.55, cam.visibleW)
   }
 
   drawNotes(ctx, layers, cam, scale, bgW, clock.distance, tint, alpha, !!clock.reduced)

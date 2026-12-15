@@ -727,7 +727,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
             className="absolute inset-0 z-10"
           >
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#FAF9F5]/25 via-[#FAF9F5]/5 to-[#FAF9F5]/45 dark:from-black/35 dark:via-black/10 dark:to-black/55" />
-            <div className="relative flex h-full flex-col items-center justify-center px-6 pb-20 pt-14 sm:pb-10">
+            <div className="relative flex h-full flex-col items-center justify-center px-6 pb-28 pt-6 sm:pb-6">
               <BropLogo />
 
               <button
@@ -1050,7 +1050,7 @@ function BropLogo() {
   return (
     <h1
       aria-label="brop"
-      className="inline-flex items-baseline text-[92px] leading-none tracking-[-0.045em] text-ink drop-shadow-[0_1px_0_rgba(255,255,255,0.35)] sm:text-[128px]"
+      className="inline-flex items-baseline text-[124px] leading-none tracking-[-0.045em] text-ink drop-shadow-[0_1px_0_rgba(255,255,255,0.35)] sm:text-[190px]"
       style={{ fontFamily: '"Arial Black", "Arial Bold", Gadget, sans-serif', fontWeight: 900 }}
     >
       <span aria-hidden>br</span>
