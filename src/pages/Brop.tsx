@@ -45,8 +45,6 @@ import {
   CloseIcon,
   FileTextIcon,
   LockIcon,
-  SettingsIcon,
-  UserIcon,
 } from '../components/ui/Icons'
 
 type Phase = 'menu' | 'playing' | 'over'
@@ -76,6 +74,14 @@ const DEMO_SEED = 20260314
 /** Orden en que la demo del menú recorre los seis mundos. */
 const DEMO_WORLDS: WorldId[] = WORLDS.map((w) => w.id)
 
+const smooth = (t: number) => {
+  const x = Math.min(1, Math.max(0, t))
+  return x * x * (3 - 2 * x)
+}
+
+/** Segundos que dura el fundido entre dos mundos fuera del avance normal. */
+const WORLD_FADE_SEC = 3
+
 /** Mundo siguiente (para precargar su arte antes del cruce de umbral). */
 function nextWorldId(world: WorldId): WorldId | undefined {
   const i = WORLDS.findIndex((w) => w.id === world)
@@ -86,6 +92,13 @@ const seasonLabel = (season: string) => {
   const [y, m] = season.split('-').map(Number)
   if (!y || !m) return season
   return new Date(y, m - 1, 1).toLocaleDateString('es-CL', { month: 'long', year: 'numeric' })
+}
+
+const seasonShort = (season: string) => {
+  const [y, m] = season.split('-').map(Number)
+  if (!y || !m) return season
+  const month = new Date(y, m - 1, 1).toLocaleDateString('es-CL', { month: 'long' })
+  return `${month.charAt(0).toUpperCase()}${month.slice(1)} ${y}`
 }
 
 const emptyVisual = (axisX = -42): Visual => ({
@@ -172,6 +185,8 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   const demoStateRef = useRef<SimState>(createDemoState())
   const demoVisRef = useRef<Visual>(emptyVisual())
   const demoWorldRef = useRef<WorldId>('notebook')
+  /** Último mundo mostrado fuera del avance por puntos, para fundir al cambiar. */
+  const swapRef = useRef<{ world: WorldId; prev: WorldId | null; at: number }>({ world: 'notebook', prev: null, at: -1e9 })
   const inputsRef = useRef<BropInput[]>([])
   const sessionRef = useRef<{ id: string; seed: number } | null>(null)
   const phaseRef = useRef<Phase>(phase)
@@ -241,6 +256,18 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   }, [])
 
   const draw = useCallback(() => {
+    const fadeTo = (world: WorldId): { previous: WorldId | null; mix: number } => {
+      const r = swapRef.current
+      const now = performance.now()
+      if (r.world !== world) {
+        r.prev = r.world
+        r.world = world
+        r.at = now
+      }
+      const p = (now - r.at) / (WORLD_FADE_SEC * 1000)
+      if (!r.prev || p >= 1 || reducedRef.current) return { previous: null, mix: 0 }
+      return { previous: r.prev, mix: smooth(p) }
+    }
     const c = canvasRef.current
     const ctx = c?.getContext('2d')
     if (!c || !ctx) return
@@ -253,10 +280,13 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     if (phaseRef.current === 'playing' || phaseRef.current === 'over') {
       const s = stateRef.current
       const v = visRef.current
-      const tr =
-        dbg.world === 'auto'
-          ? worldTransitionForScore(s.score)
-          : { world: dbg.world, previous: null, mix: 0 }
+      let tr: { world: WorldId; previous: WorldId | null; mix: number }
+      if (dbg.world === 'auto') {
+        tr = worldTransitionForScore(s.score)
+        swapRef.current = { world: tr.world, prev: null, at: -1e9 }
+      } else {
+        tr = { world: dbg.world, ...fadeTo(dbg.world) }
+      }
       const beyond = tr.world === 'beyond' ? beyondAt(v.t, low) : undefined
       const seed = sessionRef.current?.seed ?? DEMO_SEED
       const scene: Scene = {
@@ -274,11 +304,12 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       const s = demoStateRef.current
       const v = demoVisRef.current
       const world = dbg.world === 'auto' ? demoWorldRef.current : dbg.world
+      const fade = fadeTo(world)
       const beyond = world === 'beyond' ? beyondAt(v.t, low) : undefined
       const scene: Scene = {
         world,
-        previous: null,
-        mix: 0,
+        previous: fade.previous,
+        mix: fade.mix,
         beyond,
         ambient: dbg.event === 'auto' ? ambientForDemo(DEMO_SEED, v.t, low) : ambientForced(dbg.event, v.t),
         tone: hudToneFor(world, beyond),
@@ -695,39 +726,38 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
             transition={{ duration: 0.25 }}
             className="absolute inset-0 z-10"
           >
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#FAF9F5]/60 via-[#FAF9F5]/30 to-[#FAF9F5]/85 dark:from-black/50 dark:via-black/25 dark:to-black/75" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#FAF9F5]/25 via-[#FAF9F5]/5 to-[#FAF9F5]/45 dark:from-black/35 dark:via-black/10 dark:to-black/55" />
             <div className="relative flex h-full flex-col items-center justify-center px-6 pb-20 pt-14 sm:pb-10">
-              <h1 className="text-[64px] font-bold lowercase leading-none tracking-[-0.075em] text-ink drop-shadow-[0_1px_0_rgba(255,255,255,0.35)] sm:text-[80px]">
-                brop
-              </h1>
-              <p className="mt-1 text-[11px] font-semibold uppercase tracking-[0.28em] text-ink/45">
-                apuntes en movimiento
-              </p>
+              <BropLogo />
 
               <button
                 type="button"
                 onClick={() => (unlocked ? void startRun() : setPanel('gate'))}
                 disabled={starting}
                 aria-label={unlocked ? 'Jugar' : 'Desbloquear Brop'}
-                className="group mt-8 flex flex-col items-center gap-2.5 outline-none disabled:opacity-60"
+                className="relative mt-9 flex h-[60px] w-[236px] items-center justify-center rounded-2xl bg-ink text-[17px] font-semibold text-surface shadow-[0_18px_38px_-18px_rgba(0,0,0,0.6)] outline-none transition-transform duration-200 hover:scale-[1.025] active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ink/30 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent disabled:opacity-60"
               >
-                <span className="flex h-[74px] w-[74px] items-center justify-center rounded-full bg-ink text-surface shadow-[0_16px_36px_-16px_rgba(0,0,0,0.55)] transition-transform duration-200 group-hover:scale-[1.04] group-active:scale-95 group-focus-visible:ring-2 group-focus-visible:ring-ink/30 group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-transparent">
-                  {unlocked ? <PlayGlyph className="ml-1 h-8 w-8" /> : <LockIcon className="h-7 w-7" />}
-                </span>
-                <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-ink/60">
-                  {starting ? 'preparando' : unlocked ? 'jugar' : 'desbloquear'}
+                {starting ? 'Preparando' : unlocked ? 'Jugar' : 'Desbloquear'}
+                <span className="absolute right-5 flex items-center">
+                  {unlocked ? <ArrowGlyph className="h-[18px] w-[18px]" /> : <LockIcon className="h-[18px] w-[18px]" />}
                 </span>
               </button>
 
-              <nav className="mt-7 flex items-center gap-2 sm:gap-3">
-                <MenuLink icon={<RankGlyph className="h-[18px] w-[18px]" />} label="Ranking" onClick={() => setPanel('ranking')} />
-                <MenuLink icon={<UserIcon className="h-[18px] w-[18px]" />} label="Personajes" onClick={() => setPanel('characters')} />
-                <MenuLink icon={<SettingsIcon className="h-[18px] w-[18px]" />} label="Configuración" onClick={() => setPanel('settings')} />
+              <nav className="mt-6 flex items-center gap-3">
+                <MenuLink icon={<RankGlyph className="h-[24px] w-[24px]" />} label="Ranking" onClick={() => setPanel('ranking')} />
+                <MenuLink icon={<ShirtGlyph className="h-[24px] w-[24px]" />} label="Personajes" onClick={() => setPanel('characters')} />
+                <MenuLink icon={<SlidersGlyph className="h-[24px] w-[24px]" />} label="Configuración" onClick={() => setPanel('settings')} />
               </nav>
 
-              <div className="absolute inset-x-5 bottom-28 flex items-end justify-between text-[11.5px] font-medium text-ink/50 sm:inset-x-8 sm:bottom-8">
-                <span className="tabular-nums">Récord personal {best}</span>
-                <span className="text-right">{season ? `Temporada ${seasonLabel(season)}` : 'Temporada actual'}</span>
+              <div className="absolute inset-x-5 bottom-28 flex items-end justify-between sm:inset-x-8 sm:bottom-8">
+                <div>
+                  <p className="text-[12px] font-medium text-ink/55">Récord personal</p>
+                  <p className="text-[15px] font-bold tabular-nums text-ink">{best.toLocaleString('es-CL')}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[12px] font-medium text-ink/55">Temporada</p>
+                  <p className="text-[15px] font-bold text-ink">{season ? seasonShort(season) : 'Actual'}</p>
+                </div>
               </div>
             </div>
           </motion.div>
@@ -969,11 +999,64 @@ function DebugPanel({
   )
 }
 
-function PlayGlyph({ className }: { className?: string }) {
+function ArrowGlyph({ className }: { className?: string }) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-      <path d="M8 5.2 20 12 8 18.8Z" />
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M5 12h14M13 6l6 6-6 6" />
     </svg>
+  )
+}
+
+function ShirtGlyph({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M8.5 3.5 3 5.8l1.4 4.2 2.6-.7V20h10V9.3l2.6.7L21 5.8l-5.5-2.3a3.6 3.6 0 0 1-7 0Z" />
+    </svg>
+  )
+}
+
+function SlidersGlyph({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M3.5 8H8M16 8h4.5M3.5 16H13M20.5 16H20" />
+      <circle cx="12" cy="8" r="2.6" />
+      <circle cx="16.5" cy="16" r="2.6" />
+    </svg>
+  )
+}
+
+/** La «o» de brop es el propio personaje (silueta con esquina doblada y ojos). */
+function BropMark({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="-42 -47 84 94" aria-hidden>
+      <defs>
+        <mask id="brop-mark-cut">
+          <rect x="-42" y="-47" width="84" height="94" fill="#fff" />
+          <path d="M14 -36Q13 -23 15 -19L32 -19Z" fill="#000" />
+          <rect x="-8" y="-6" width="11" height="25" rx="5" fill="#000" />
+          <rect x="14" y="-6" width="11" height="25" rx="5" fill="#000" />
+        </mask>
+      </defs>
+      <path
+        mask="url(#brop-mark-cut)"
+        fill="currentColor"
+        d="M-38 -25 C-41 -37 -31 -43 -19 -43 Q-2 -45 14 -43 L38 -19 C35 -3 42 17 38 28 Q36 42 22 42 Q0 44 -22 42 Q-39 42 -38 27 Q-34 0 -38 -25Z"
+      />
+    </svg>
+  )
+}
+
+function BropLogo() {
+  return (
+    <h1
+      aria-label="brop"
+      className="inline-flex items-baseline text-[92px] leading-none tracking-[-0.045em] text-ink drop-shadow-[0_1px_0_rgba(255,255,255,0.35)] sm:text-[128px]"
+      style={{ fontFamily: '"Arial Black", "Arial Bold", Gadget, sans-serif', fontWeight: 900 }}
+    >
+      <span aria-hidden>br</span>
+      <BropMark className="mx-[0.02em] h-[0.74em] w-[0.67em] shrink-0" />
+      <span aria-hidden>p</span>
+    </h1>
   )
 }
 
@@ -992,10 +1075,11 @@ function MenuLink({ icon, label, onClick }: { icon: ReactNode; label: string; on
     <button
       type="button"
       onClick={onClick}
-      className="flex min-w-[84px] flex-col items-center gap-1.5 rounded-2xl px-2 py-2 text-ink/60 outline-none transition-colors hover:bg-ink/[0.05] hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/25"
+      aria-label={label}
+      title={label}
+      className="flex h-12 w-12 items-center justify-center rounded-2xl text-ink/75 outline-none transition-colors hover:bg-ink/[0.07] hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/25"
     >
       {icon}
-      <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em]">{label}</span>
     </button>
   )
 }
