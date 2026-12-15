@@ -13,10 +13,24 @@
  * pueden alterar las cajas de colisión ni la puntuación.
  */
 
-export const PHYSICS_VERSION = 4
+export const PHYSICS_VERSION = 5
 
 /** Coordenadas del prototipo visual aprobado (720 × 290). */
 export const WORLD = { w: 720, h: 290, groundY: 248, playerX: 112 }
+
+/**
+ * Los obstáculos aparecen a la derecha fuera del plano visible (la cámara
+ * muestra como mucho ~1180 unidades de ancho) y entran deslizándose, no de la
+ * nada. Más distancia hasta el jugador = más tiempo de reacción.
+ */
+export const SPAWN_X = 1240
+
+/**
+ * El avión vuela: avanza hacia el jugador algo más rápido que el fondo, en vez
+ * de quedarse pegado al desplazamiento del mundo. Es determinista (la colisión
+ * usa esta misma posición), así que no genera ilusión de choque injusto.
+ */
+export const PLANE_GLIDE = 55
 
 /** Caja de colisión real del personaje (independiente del dibujo). */
 export const PLAYER = { w: 34, h: 44, duckW: 48, duckH: 22 }
@@ -210,12 +224,26 @@ function overlapsX(box: { x: number; w: number }, p: Platform): boolean {
   return box.x < p.x + p.w && box.x + box.w > p.x
 }
 
+/**
+ * Recortes de la caja de colisión por tipo, en fracción del cuadro del dibujo.
+ * La caja de cada obstáculo (`o.w × o.h`) encierra el arte con aire alrededor;
+ * aquí la ceñimos a la silueta real para que el choque parezca de verdad. El
+ * avión es un dardo: su cola fina ocupa el tercio izquierdo del cuadro y no debe
+ * matar, por eso su recorte izquierdo es grande. Mismas cajas en cliente y
+ * servidor.
+ */
+const HIT_MARGIN: Record<ObstacleKind, { l: number; r: number; t: number; b: number }> = {
+  paper: { l: 0.14, r: 0.12, t: 0.14, b: 0.04 },
+  books: { l: 0.06, r: 0.06, t: 0.1, b: 0.03 },
+  plane: { l: 0.32, r: 0.1, t: 0.22, b: 0.18 },
+}
+
 function hits(a: { x: number; y: number; w: number; h: number }, o: Obstacle): boolean {
-  // Hitbox un poco más indulgente que el dibujo: mismas cajas en cliente y servidor.
-  const ox = o.x + 3
-  const oy = o.y + 3
-  const ow = Math.max(1, o.w - 6)
-  const oh = Math.max(1, o.h - 6)
+  const m = HIT_MARGIN[o.kind]
+  const ox = o.x + o.w * m.l
+  const ow = Math.max(1, o.w * (1 - m.l - m.r))
+  const oy = o.y + o.h * m.t
+  const oh = Math.max(1, o.h * (1 - m.t - m.b))
   return a.x < ox + ow && a.x + a.w > ox && a.y < oy + oh && a.y + a.h > oy
 }
 
@@ -245,18 +273,17 @@ function spawn(s: SimState) {
     // Avión C: 210 × 130. Vuela bajo para obligar a agacharse.
     w = 92 + nextRandom(s) * 16
     h = w * (130 / 210)
-    const bottom = 28 + nextRandom(s) * 12
+    const bottom = 22 + nextRandom(s) * 12
     y = WORLD.groundY - bottom - h
     variant = Math.floor(nextRandom(s) * 2)
     // Los planos no pueden cruzarse con una plataforma: el personaje que corre
     // arriba quedaría dentro del avión sin poder esquivarlo.
-    const spawnX = WORLD.w + 24
-    if (s.platforms.some((p) => spawnX < p.x + p.w + 140 && spawnX + w > p.x - 140)) {
+    if (s.platforms.some((p) => SPAWN_X < p.x + p.w + 140 && SPAWN_X + w > p.x - 140)) {
       s.nextSpawnAt = s.distance + 240
       return
     }
   }
-  s.obstacles.push({ id: s.nextId++, kind, x: WORLD.w + 24, y, w, h, variant, layers })
+  s.obstacles.push({ id: s.nextId++, kind, x: SPAWN_X, y, w, h, variant, layers })
   // Separación en segundos, no en píxeles: la dificultad se mantiene al subir la velocidad.
   const gap = s.speed * (0.72 + nextRandom(s) * 0.5)
   s.nextSpawnAt = s.distance + Math.max(220, gap)
@@ -264,7 +291,7 @@ function spawn(s: SimState) {
 
 function spawnPlatform(s: SimState) {
   const variant = Math.floor(nextRandom(s) * 3)
-  const spawnX = WORLD.w + 36
+  const spawnX = SPAWN_X
   // Si un avión ya ocupa esa franja, la plataforma espera: se mueven juntos y
   // el cruce sería permanente.
   if (
@@ -312,8 +339,12 @@ export function setDuck(s: SimState, on: boolean) {
   s.ducking = on
 }
 
-/** Un paso fijo de simulación. `dt` siempre vale 1/120 s. */
-export function advance(s: SimState, dt: number) {
+/**
+ * Un paso fijo de simulación. `dt` siempre vale 1/120 s.
+ * `ghost` desactiva solo la muerte por choque y es exclusivo del panel de
+ * pruebas: una partida con fantasma nunca se envía al servidor.
+ */
+export function advance(s: SimState, dt: number, ghost = false) {
   if (s.dead) return
   s.t += dt
   s.speed = Math.min(PHYS.maxSpeed, PHYS.baseSpeed + PHYS.accel * s.t)
@@ -332,8 +363,9 @@ export function advance(s: SimState, dt: number) {
   if (s.distance >= s.nextSpawnAt) spawn(s)
   if (s.distance >= s.nextPlatformAt) spawnPlatform(s)
 
-  // El mundo se desplaza bajo el personaje.
-  for (const o of s.obstacles) o.x -= dx
+  // El mundo se desplaza bajo el personaje. El avión, además, avanza hacia el
+  // jugador (vuela), así que se mueve algo más rápido que el fondo.
+  for (const o of s.obstacles) o.x -= o.kind === 'plane' ? dx + PLANE_GLIDE * dt : dx
   for (const p of s.platforms) p.x -= dx
 
   // Aterrizaje: primero el eje X (suelo), después una plataforma si venía
@@ -377,12 +409,14 @@ export function advance(s: SimState, dt: number) {
   // Colisión con obstáculos (caja física, nunca la deformación visual).
   const box = playerBox(s)
   let dead = false
-  for (const o of s.obstacles) {
-    if (hits(box, o)) {
-      s.dead = true
-      s.deathT = s.t
-      dead = true
-      break
+  if (!ghost) {
+    for (const o of s.obstacles) {
+      if (hits(box, o)) {
+        s.dead = true
+        s.deathT = s.t
+        dead = true
+        break
+      }
     }
   }
 

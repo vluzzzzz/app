@@ -25,6 +25,7 @@ import {
 } from '../features/brop/engine'
 import { drawScene, type Scene, type Visual } from '../features/brop/render'
 import {
+  ambientForced,
   ambientForDemo,
   ambientForScore,
   beyondAt,
@@ -32,6 +33,7 @@ import {
   worldForScore,
   worldTransitionForScore,
   WORLDS,
+  type AmbientId,
   type WorldId,
 } from '../features/brop/worlds'
 import { preloadWorldArt } from '../features/brop/background'
@@ -94,7 +96,22 @@ const emptyVisual = (axisX = -42): Visual => ({
   hitStarted: 0,
   moving: false,
   axisX,
+  axisBase: 0,
+  axisLift: 0,
 })
+
+/** Ajustes del panel de pruebas. Nada de esto se publica ni da Brods. */
+type DebugSettings = { ghost: boolean; world: WorldId | 'auto'; event: AmbientId | 'auto' }
+const DEBUG_OFF: DebugSettings = { ghost: false, world: 'auto', event: 'auto' }
+const EVENT_LABELS: [AmbientId | 'auto', string][] = [
+  ['auto', 'Automático'],
+  ['normal', 'Normal'],
+  ['mono', 'Monocromático'],
+  ['dark', 'Dark Shift'],
+  ['sweep', 'Flash (barrido)'],
+  ['fog', 'Fog'],
+]
+const JUMP_SCORES = [0, 5000, 10400, 19900, 39900, 59900, 79900, 99900]
 
 /**
  * Brop: minijuego académico con economía validada en servidor.
@@ -134,6 +151,17 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     }
   })
   const reducedRef = useRef(reduced)
+  const [adminOn, setAdminOn] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('brop.admin') === '1'
+    } catch {
+      return false
+    }
+  })
+  const [debug, setDebug] = useState<DebugSettings>(DEBUG_OFF)
+  const debugRef = useRef<DebugSettings>(DEBUG_OFF)
+  /** Una partida con pruebas activas no se envía al servidor. */
+  const debugUsedRef = useRef(false)
   const startingRef = useRef(false)
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -176,6 +204,29 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       /* sin storage */
     }
   }, [reduced])
+  useEffect(() => {
+    debugRef.current = debug
+    if (debug.ghost && phaseRef.current === 'playing') debugUsedRef.current = true
+  }, [debug])
+  // Ctrl + Shift + D muestra u oculta el panel de pruebas (solo en este equipo).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey && e.shiftKey && e.code === 'KeyD')) return
+      e.preventDefault()
+      setAdminOn((on) => {
+        const next = !on
+        try {
+          localStorage.setItem('brop.admin', next ? '1' : '0')
+        } catch {
+          /* sin storage */
+        }
+        if (!next) setDebug(DEBUG_OFF)
+        return next
+      })
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   // `prefers-reduced-motion` del sistema fuerza el modo de bajo movimiento.
   useEffect(() => {
     const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)')
@@ -196,10 +247,14 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     const dpr = Math.min(2, window.devicePixelRatio || 1)
     const vp = { width: rect.width, height: rect.height, dpr }
     const low = reducedRef.current
+    const dbg = debugRef.current
     if (phaseRef.current === 'playing' || phaseRef.current === 'over') {
       const s = stateRef.current
       const v = visRef.current
-      const tr = worldTransitionForScore(s.score)
+      const tr =
+        dbg.world === 'auto'
+          ? worldTransitionForScore(s.score)
+          : { world: dbg.world, previous: null, mix: 0 }
       const beyond = tr.world === 'beyond' ? beyondAt(v.t, low) : undefined
       const seed = sessionRef.current?.seed ?? DEMO_SEED
       const scene: Scene = {
@@ -207,7 +262,8 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
         previous: tr.previous,
         mix: tr.mix,
         beyond,
-        ambient: ambientForScore(seed, s.score, s.speed, low),
+        ambient:
+          dbg.event === 'auto' ? ambientForScore(seed, s.score, s.speed, low) : ambientForced(dbg.event, v.t),
         tone: hudToneFor(tr.world, beyond),
         reduced: low,
       }
@@ -215,14 +271,14 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     } else {
       const s = demoStateRef.current
       const v = demoVisRef.current
-      const world = demoWorldRef.current
+      const world = dbg.world === 'auto' ? demoWorldRef.current : dbg.world
       const beyond = world === 'beyond' ? beyondAt(v.t, low) : undefined
       const scene: Scene = {
         world,
         previous: null,
         mix: 0,
         beyond,
-        ambient: ambientForDemo(DEMO_SEED, v.t, low),
+        ambient: dbg.event === 'auto' ? ambientForDemo(DEMO_SEED, v.t, low) : ambientForced(dbg.event, v.t),
         tone: hudToneFor(world, beyond),
         reduced: low,
       }
@@ -365,6 +421,12 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
         /* sin storage */
       }
 
+      // Partida con herramientas de prueba: se muestra, pero no se valida ni paga.
+      if (debugUsedRef.current) {
+        setResult({ verified: false, reason: 'PRUEBA', score, collectibles, reward: 0, best: localBest, month_best: 0, season: '' })
+        return
+      }
+
       const sess = sessionRef.current
       if (!sess) {
         setResult({ verified: false, reason: 'SIN_SESION', score, collectibles, reward: 0, best: localBest, month_best: 0, season: '' })
@@ -405,7 +467,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       dt = Math.min(dt, 0.1)
       acc += dt
       while (acc >= step && !s.dead) {
-        advance(s, step)
+        advance(s, step, debugRef.current.ghost)
         acc -= step
       }
       const v = visRef.current
@@ -429,7 +491,8 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
         setLiveScore(sc)
         setLiveBrods(s.collected)
         // Tono del HUD según el fondo del momento (Beyond alterna claro/oscuro).
-        const world = worldForScore(s.score)
+        const forced = debugRef.current.world
+        const world = forced === 'auto' ? worldForScore(s.score) : forced
         const beyond = world === 'beyond' ? beyondAt(v.t, reducedRef.current) : undefined
         setHudDark(hudToneFor(world, beyond) === 'dark')
         const upcoming = nextWorldId(world)
@@ -476,6 +539,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       sessionRef.current = { id: s.session, seed: Number(s.seed) }
       finishedRef.current = false
       liveRewardRef.current = 0
+      debugUsedRef.current = debugRef.current.ghost
       // El cuaderno es el primer mundo; deja listo también el siguiente.
       preloadWorldArt('notebook', 'sky')
       setHudDark(false)
@@ -777,6 +841,128 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
           </BropPanel>
         )}
       </AnimatePresence>
+
+      {adminOn && (
+        <DebugPanel
+          value={debug}
+          onChange={setDebug}
+          playing={phase === 'playing'}
+          onScore={(v) => {
+            if (phaseRef.current !== 'playing') return
+            stateRef.current.score = v
+            debugUsedRef.current = true
+          }}
+          onClose={() => {
+            setAdminOn(false)
+            setDebug(DEBUG_OFF)
+            try {
+              localStorage.setItem('brop.admin', '0')
+            } catch {
+              /* sin storage */
+            }
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function DebugPanel({
+  value,
+  onChange,
+  playing,
+  onScore,
+  onClose,
+}: {
+  value: DebugSettings
+  onChange: (v: DebugSettings) => void
+  playing: boolean
+  onScore: (score: number) => void
+  onClose: () => void
+}) {
+  const field =
+    'w-full rounded-lg bg-ink/[0.07] px-2 py-1.5 text-[12px] font-medium text-ink outline-none focus-visible:ring-2 focus-visible:ring-ink/25'
+  return (
+    <div
+      onPointerDown={(e) => e.stopPropagation()}
+      onPointerUp={(e) => e.stopPropagation()}
+      className="absolute bottom-24 left-3 z-50 w-[208px] space-y-2.5 rounded-2xl bg-white/92 p-3 text-ink shadow-[0_12px_32px_-12px_rgba(0,0,0,0.45)] backdrop-blur-md dark:bg-[#12151C]/92 sm:bottom-6"
+    >
+      <div className="flex items-center justify-between">
+        <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink/55">Panel de pruebas</span>
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={onClose}
+          aria-label="Cerrar panel de pruebas"
+          className="flex h-6 w-6 items-center justify-center rounded-full text-ink/50 hover:bg-ink/[0.07] hover:text-ink"
+        >
+          <CloseIcon className="h-3 w-3" />
+        </button>
+      </div>
+
+      <label className="flex cursor-pointer items-center justify-between gap-2 text-[12.5px] font-semibold">
+        Sin colisiones
+        <input
+          type="checkbox"
+          checked={value.ghost}
+          onChange={(e) => onChange({ ...value, ghost: e.target.checked })}
+          className="h-4 w-4 accent-[#191919]"
+        />
+      </label>
+
+      <label className="block text-[11px] font-semibold text-ink/50">
+        Mundo
+        <select
+          value={value.world}
+          onChange={(e) => onChange({ ...value, world: e.target.value as WorldId | 'auto' })}
+          className={`${field} mt-1`}
+        >
+          <option value="auto">Automático (por puntos)</option>
+          {WORLDS.map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.label}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label className="block text-[11px] font-semibold text-ink/50">
+        Evento
+        <select
+          value={value.event}
+          onChange={(e) => onChange({ ...value, event: e.target.value as AmbientId | 'auto' })}
+          className={`${field} mt-1`}
+        >
+          {EVENT_LABELS.map(([id, label]) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <div>
+        <p className="text-[11px] font-semibold text-ink/50">Ir a puntuación</p>
+        <div className="mt-1 grid grid-cols-4 gap-1">
+          {JUMP_SCORES.map((sc) => (
+            <button
+              key={sc}
+              type="button"
+              disabled={!playing}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onScore(sc)}
+              className="rounded-md bg-ink/[0.07] py-1 text-[10.5px] font-semibold tabular-nums text-ink hover:bg-ink/[0.12] disabled:opacity-35"
+            >
+              {sc >= 1000 ? `${Math.round(sc / 100) / 10}k` : sc}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <p className="text-[10.5px] leading-snug text-ink/40">
+        Las partidas con pruebas no se envían ni dan Brods. Ctrl + Shift + D oculta el panel.
+      </p>
     </div>
   )
 }

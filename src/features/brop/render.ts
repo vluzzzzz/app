@@ -83,6 +83,10 @@ export type Visual = {
   moving: boolean
   /** Eje Y: traslación horizontal, sin fundidos. */
   axisX: number
+  /** Altura de apoyo del último salto (0 = suelo, 91 = plataforma). */
+  axisBase: number
+  /** `axisBase` suavizado: el eje Y crece o baja con él, sin saltos bruscos. */
+  axisLift: number
 }
 
 export type Viewport = { width: number; height: number; dpr: number }
@@ -113,20 +117,22 @@ function drawXAxis(ctx: CanvasRenderingContext2D, s: SimState, cam: Camera, st: 
   ctx.stroke()
 
   if (notebook) {
+    // Cada marca tiene un número absoluto fijo (k): al desplazarse, la marca se
+    // lleva su número. Etiquetar por posición en pantalla hacía que todos los
+    // dígitos cambiaran a la vez al cruzar cada marca.
     const tick = 40
-    const offset = ((s.distance % tick) + tick) % tick
     const first = Math.floor(s.distance / tick)
     ctx.font = '10px "Courier New", monospace'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'top'
-    for (let i = 0; i * tick - offset < cam.visibleW; i++) {
-      const x = i * tick - offset
+    for (let k = first; k * tick - s.distance < cam.visibleW; k++) {
+      const x = k * tick - s.distance
       if (x < -2) continue
       ctx.beginPath()
       ctx.moveTo(x, y)
-      ctx.lineTo(x, y + (i % 5 === 0 ? 7 : 4))
+      ctx.lineTo(x, y + (k % 5 === 0 ? 7 : 4))
       ctx.stroke()
-      if (i % 2 === 0) ctx.fillText(String(first + i), x, y + 9)
+      if (k % 2 === 0) ctx.fillText(String(k), x, y + 9)
     }
     // Punta y letra x al extremo derecho.
     ctx.beginPath()
@@ -149,7 +155,10 @@ function drawYAxis(ctx: CanvasRenderingContext2D, vis: Visual, cam: Camera, st: 
   const x = vis.axisX
   if (x < -50 || x > cam.visibleW + 60) return
   const base = WORLD.groundY
-  const top = base - 158
+  // El tope sigue al salto: 158 con el salto normal; desde una estructura el
+  // salto arranca más arriba y el eje crece lo mismo.
+  const lift = vis.axisLift
+  const top = base - 158 - lift
   ctx.save()
   // El eje Y acompaña la paleta del mundo (el resto del plano no cambia).
   ctx.strokeStyle = st.axisY
@@ -174,7 +183,7 @@ function drawYAxis(ctx: CanvasRenderingContext2D, vis: Visual, cam: Camera, st: 
   ctx.fillText('y', x + 7, top + 10)
   ctx.font = '9.5px "Courier New", monospace'
   ctx.textBaseline = 'middle'
-  for (let h = 20; h <= 140; h += 20) {
+  for (let h = 20; h <= 140 + lift; h += 20) {
     const yy = base - h
     ctx.beginPath()
     ctx.moveTo(x, yy)
@@ -188,7 +197,9 @@ function drawYAxis(ctx: CanvasRenderingContext2D, vis: Visual, cam: Camera, st: 
 function drawPaper(ctx: CanvasRenderingContext2D, o: Obstacle, st: Style) {
   const k = o.w / 160
   ctx.save()
-  ctx.translate(o.x, o.y + o.h - 140 * k)
+  // El dibujo termina en y=123 dentro de su cuadro de 140: se baja la diferencia
+  // para que el papel apoye en el eje X y no flote.
+  ctx.translate(o.x, o.y + o.h - 123 * k)
   ctx.scale(k, k)
   ctx.fillStyle = st.white
   ctx.strokeStyle = st.outline
@@ -246,23 +257,38 @@ function drawBooks(ctx: CanvasRenderingContext2D, o: Obstacle, st: Style) {
   const angles = [0, -0.07, 0.087]
   const widths = [1, 1.06, 0.86]
   const offsets = [0, 3, -4]
+  // El cuaderno termina en y=31 dentro de su cuadro de 45: se baja la diferencia
+  // para que la pila apoye en el eje X.
+  const sink = 14 * (w / 165)
   for (let i = 0; i < layers; i++) {
     const bw = w * widths[i % widths.length]
     const x = o.x + offsets[i % offsets.length]
-    const y = o.y + i * 15
+    const y = o.y + i * 15 + sink
     drawBook(ctx, x, y, bw, angles[i % angles.length], (i + o.variant) % 2 === 0, st)
   }
 }
 
-function drawPlane(ctx: CanvasRenderingContext2D, o: Obstacle, st: Style) {
+function drawPlane(ctx: CanvasRenderingContext2D, o: Obstacle, st: Style, t: number) {
   const k = o.w / 210
+  // Vuelo visual: cabeceo y vaivén suaves, distintos por avión. La colisión usa
+  // la caja fija del motor, así que esto no cambia nada del juego.
+  const phase = o.id * 1.9
+  const bob = Math.sin(t * 3.1 + phase) * 2.2
+  const pitch = Math.sin(t * 2.3 + phase) * 0.035
   ctx.save()
-  ctx.translate(o.x, o.y + o.h - 130 * k)
+  ctx.translate(o.x + o.w / 2, o.y + o.h / 2 + bob)
+  ctx.rotate(pitch)
+  ctx.translate(-o.w / 2, -o.h / 2)
   ctx.scale(k, k)
   ctx.strokeStyle = st.dark ? 'rgba(200,210,230,0.5)' : '#AAAAAA'
   ctx.lineWidth = 3
   ctx.lineCap = 'round'
+  // Las líneas de viento corren hacia atrás para dar sensación de avance.
+  ctx.lineDashOffset = -((t * 90 + phase * 20) % 40)
+  ctx.setLineDash([14, 26])
   ctx.stroke(PLANE_WIND)
+  ctx.setLineDash([])
+  ctx.lineDashOffset = 0
   ctx.strokeStyle = st.outline
   ctx.lineWidth = 2.8
   ctx.lineJoin = 'round'
@@ -278,10 +304,10 @@ function drawPlane(ctx: CanvasRenderingContext2D, o: Obstacle, st: Style) {
   ctx.restore()
 }
 
-function drawObstacle(ctx: CanvasRenderingContext2D, o: Obstacle, st: Style) {
+function drawObstacle(ctx: CanvasRenderingContext2D, o: Obstacle, st: Style, t: number) {
   if (o.kind === 'paper') drawPaper(ctx, o, st)
   else if (o.kind === 'books') drawBooks(ctx, o, st)
-  else drawPlane(ctx, o, st)
+  else drawPlane(ctx, o, st, t)
 }
 
 function drawPlatformArt(ctx: CanvasRenderingContext2D, p: Platform, st: Style) {
@@ -404,10 +430,14 @@ function drawPlayer(ctx: CanvasRenderingContext2D, s: SimState, vis: Visual, st:
     sy = 0.48
     eyeH = 21
   } else if (mode === 'jump') {
-    // La altura la pone la física (`s.py`); esto solo es aplaste visual.
-    const landing = s.vy > 300
-    sx = landing ? 1.15 : 0.91
-    sy = landing ? 0.82 : 1.12
+    // La altura la pone la física (`s.py`); esto solo es aplaste visual. Va
+    // ligado de forma continua a la velocidad vertical: estirado al subir,
+    // neutro en la cima y levemente compacto al caer. Antes cambiaba de golpe
+    // a mitad de la caída.
+    const u = Math.max(-1, Math.min(1, s.vy / 780))
+    const k = (u + 1) / 2
+    sy = 1.12 - 0.17 * k
+    sx = 0.92 + 0.12 * k
   } else if (mode === 'hit') {
     const p = Math.min(1, Math.max(0, (s.t - vis.hitStarted) / 0.55))
     angle = Math.sin(p * Math.PI) * -0.2
@@ -578,13 +608,20 @@ export function drawScene(
   // El evento ambiental se aplica solo sobre el fondo, antes del plano jugable.
   applyAmbient(ctx, scene.ambient, backCam, scene.world, scene.beyond, scene.reduced)
 
-  // 6. Plano jugable: idéntico en todos los mundos.
-  drawTrack(ctx, s, cam)
-  drawXAxis(ctx, s, cam, st, scene.world === 'notebook')
-  if (scene.world === 'notebook') drawYAxis(ctx, vis, cam, st)
+  // 6. Plano jugable: idéntico en todos los mundos. El cuaderno es una hoja
+  //    plana: no lleva pista, solo el eje X sobre el papel.
+  const notebook = scene.world === 'notebook'
+  if (!notebook) drawTrack(ctx, s, cam)
+  drawXAxis(ctx, s, cam, st, notebook)
+  if (notebook) {
+    // El eje Y sigue al salto: normal (desde el suelo) o de estructura.
+    if (s.grounded) vis.axisBase = s.py
+    vis.axisLift += (vis.axisBase - vis.axisLift) * 0.2
+    drawYAxis(ctx, vis, cam, st)
+  }
   drawPlatforms(ctx, s, vis, st)
 
-  for (const o of s.obstacles) drawObstacle(ctx, o, st)
+  for (const o of s.obstacles) drawObstacle(ctx, o, st, vis.t)
   drawPlayer(ctx, s, vis, st)
 
   // 7. HUD/viñeteado: volver a coordenadas CSS.
