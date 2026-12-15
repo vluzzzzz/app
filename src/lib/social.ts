@@ -118,6 +118,8 @@ export type BropStatus = {
   physics_version: number
   /** `true` solo para el administrador (lo decide el servidor con su correo verificado). */
   admin?: boolean
+  /** Vencimiento del acceso abierto a todos, si está activo. */
+  open_until?: string | null
 }
 export type PersonalizationStatus = {
   frame: boolean

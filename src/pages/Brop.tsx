@@ -981,7 +981,22 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       {adminOn && !!server?.admin && (
         <DebugPanel
           value={debug}
-          onChange={setDebug}
+          onChange={(v) => {
+            if (v.world !== debug.world && v.world !== 'auto' && phaseRef.current === 'playing') {
+              const target = WORLDS.find((w) => w.id === v.world)
+              if (target) stateRef.current.score = target.from + 300
+              debugUsedRef.current = true
+            }
+            setDebug(v)
+          }}
+          openUntil={server?.open_until ?? null}
+          onOpen={async (hours) => {
+            const r = await attempt(() => call<{ open_until: string | null }>('bropSetOpen', { hours }))
+            if (r) {
+              await refreshStatus()
+              useSocial.getState().notify(hours > 0 ? `Brop abierto para todos por ${hours} h` : 'Brop vuelve a pedir desbloqueo')
+            }
+          }}
           playing={phase === 'playing'}
           onScore={(v) => {
             if (phaseRef.current !== 'playing') return
@@ -1006,12 +1021,16 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
 function DebugPanel({
   value,
   onChange,
+  openUntil,
+  onOpen,
   playing,
   onScore,
   onClose,
 }: {
   value: DebugSettings
   onChange: (v: DebugSettings) => void
+  openUntil: string | null
+  onOpen: (hours: number) => void
   playing: boolean
   onScore: (score: number) => void
   onClose: () => void
@@ -1093,6 +1112,36 @@ function DebugPanel({
               {sc >= 1000 ? `${Math.round(sc / 100) / 10}k` : sc}
             </button>
           ))}
+        </div>
+      </div>
+
+      <div>
+        <p className="text-[11px] font-semibold text-ink/50">
+          {openUntil
+            ? `Abierto a todos hasta las ${new Date(openUntil).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}`
+            : 'Acceso a Brop: normal'}
+        </p>
+        <div className="mt-1 grid grid-cols-4 gap-1">
+          {[1, 6, 24].map((h) => (
+            <button
+              key={h}
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onOpen(h)}
+              className="rounded-md bg-ink/[0.07] py-1 text-[10.5px] font-semibold text-ink hover:bg-ink/[0.12]"
+            >
+              {h} h
+            </button>
+          ))}
+          <button
+            type="button"
+            disabled={!openUntil}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => onOpen(0)}
+            className="rounded-md bg-ink/[0.07] py-1 text-[10.5px] font-semibold text-ink hover:bg-ink/[0.12] disabled:opacity-35"
+          >
+            Cerrar
+          </button>
         </div>
       </div>
 
