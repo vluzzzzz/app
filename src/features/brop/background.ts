@@ -294,6 +294,47 @@ const CITY_COLORS: Partial<Record<WorldId, [string, string]>> = {
   sunset: ['#9D779D', '#715C87'],
   night: ['#344D79', '#25385D'],
 }
+/** Colores de los edificios del plano de atrás (más claros que los de adelante). */
+const CITY_BACK_COLORS: Partial<Record<WorldId, [string, string]>> = {
+  sky: ['#8BC6F0', '#74A8D9'],
+  sunset: ['#BDA3BD', '#8D7CA7'],
+  night: ['#506996', '#3B567F'],
+}
+/** Cuántas unidades se alargan hacia abajo los edificios de atrás para tocar la pista. */
+const BACK_EXTEND = 30
+const BUILDING_BLOCK = /<g transform="translate\(-?[\d.]+ -?[\d.]+\)">[\s\S]*?<\/g>/g
+
+/** Alarga el cuerpo y la sombra lateral de cada edificio sin tocar ventanas ni espirales. */
+function extendBuildings(group: string, by: number): string {
+  return group
+    .replace(/(M10 2H[\d.]+Q[\d.]+ 2 [\d.]+ 14V)(\d+)(H0V14)/g, (_, a: string, h: string, b: string) => `${a}${Number(h) + by}${b}`)
+    .replace(/(M[\d.]+ 18V)(\d+)(H[\d.]+V14)/g, (_, a: string, h: string, b: string) => `${a}${Number(h) + by}${b}`)
+}
+
+function recolorPair(text: string, from: [string, string], to: [string, string]): string {
+  return text.replace(new RegExp(from[0], 'gi'), to[0]).replace(new RegExp(from[1], 'gi'), to[1])
+}
+
+/**
+ * Capa lejana de un mundo con ciudad: conserva lo propio del mundo (nubes, sol,
+ * luna, estrellas, bruma) y reemplaza sus edificios por los de Atardecer, teñidos
+ * con la paleta del mundo y alargados hasta la pista.
+ */
+function cityFarLayer(world: WorldId): string | null {
+  const own = extractGroup(RAW[world], 'far-layer')
+  const source = extractGroup(RAW[CITY_SOURCE], 'far-layer')
+  const from = CITY_BACK_COLORS[CITY_SOURCE]
+  const to = CITY_BACK_COLORS[world]
+  if (!own || !source || !from || !to) return own
+  const blocks = (source.match(BUILDING_BLOCK) ?? []).join('')
+  const buildings = extendBuildings(recolorPair(blocks, from, to), BACK_EXTEND)
+  let placed = false
+  return own.replace(BUILDING_BLOCK, () => {
+    if (placed) return ''
+    placed = true
+    return buildings
+  })
+}
 
 function recolorCity(group: string, world: WorldId): string {
   const to = CITY_COLORS[world]
@@ -308,7 +349,7 @@ function layersFor(world: WorldId): SvgLayers {
   const cached = layerCache.get(world)
   if (cached) return cached
   const src = RAW[world]
-  const farGroup = extractGroup(src, 'far-layer')
+  const farGroup = CITY_COLORS[world] ? cityFarLayer(world) : extractGroup(src, 'far-layer')
   const rawNear = CITY_COLORS[world] ? extractGroup(RAW[CITY_SOURCE], 'near-layer') : extractGroup(src, 'near-layer')
   const nearGroup = rawNear && CITY_COLORS[world] ? recolorCity(rawNear, world) : rawNear
   const notesGroup = extractGroup(src, 'notes-layer')

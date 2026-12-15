@@ -385,34 +385,47 @@ function drawCollectible(
       ctx.stroke()
       ctx.restore()
     }
-    if (age < 0.95) {
-      // «+1 Brod» sube desde donde estaba y el Brod vuela al contador del HUD.
+    if (age < 1.1) {
+      // El aviso se ancla a Brop y no al mundo que se desplaza: así se lee quieto
+      // en vez de correrse hacia la izquierda con la plataforma.
+      const px = WORLD.playerX + PLAYER.w / 2
+      const headY = WORLD.groundY - s.py - 64
       const tx = 36 / cam.scale
       const ty = (98 - cam.offsetY) / cam.scale
-      const e = Math.min(1, age / 0.75)
-      const ease = e * e * (3 - 2 * e)
-      const fx = baseX + (tx - baseX) * ease
-      const fy = baseY + (ty - baseY) * ease - Math.sin(ease * Math.PI) * 28
-      ctx.save()
-      ctx.globalAlpha = Math.max(0, 1 - ease * ease * ease)
-      ctx.translate(fx - 8, fy - 8)
-      ctx.scale((16 / 24) * (1 - 0.35 * ease), (16 / 24) * (1 - 0.35 * ease))
-      ctx.fillStyle = ink
-      ctx.fill(BROD_PATH)
-      ctx.restore()
 
-      const rise = age * 34
+      // El Brod sale de Brop y vuela al contador del HUD.
+      const e = Math.min(1, Math.max(0, (age - 0.08) / 0.72))
+      const ease = e * e * (3 - 2 * e)
+      if (e > 0 && e < 1) {
+        const fx = px + (tx - px) * ease
+        const fy = headY + (ty - headY) * ease - Math.sin(ease * Math.PI) * 24
+        ctx.save()
+        ctx.globalAlpha = 1 - ease * ease * ease
+        ctx.translate(fx - 9, fy - 9)
+        ctx.scale((18 / 24) * (1 - 0.3 * ease), (18 / 24) * (1 - 0.3 * ease))
+        ctx.fillStyle = ink
+        ctx.fill(BROD_PATH)
+        ctx.restore()
+      }
+
+      // Etiqueta con fondo propio: contraste asegurado sobre cualquier mundo.
+      const label = '+1 Brod'
+      const lift = 100 * age
+      const fade = age < 0.55 ? 1 : Math.max(0, 1 - (age - 0.55) / 0.55)
       ctx.save()
-      ctx.globalAlpha = Math.max(0, 1 - age / 0.95)
+      ctx.globalAlpha = fade
       ctx.font = '700 13px Inter, "Segoe UI", Arial, sans-serif'
+      const w = ctx.measureText(label).width + 20
+      const x = px - w / 2
+      const y = headY - 10 - lift
+      ctx.fillStyle = dark ? 'rgba(255,255,255,0.96)' : 'rgba(25,25,25,0.92)'
+      ctx.beginPath()
+      ctx.roundRect(x, y - 11, w, 22, 11)
+      ctx.fill()
+      ctx.fillStyle = dark ? '#191919' : '#FFFFFF'
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
-      ctx.lineJoin = 'round'
-      ctx.lineWidth = 3.2
-      ctx.strokeStyle = dark ? 'rgba(8,12,28,0.65)' : 'rgba(255,255,255,0.8)'
-      ctx.strokeText('+1 Brod', baseX, baseY - 18 - rise)
-      ctx.fillStyle = ink
-      ctx.fillText('+1 Brod', baseX, baseY - 18 - rise)
+      ctx.fillText(label, px, y + 0.5)
       ctx.restore()
     }
     return
@@ -690,7 +703,7 @@ export function drawScene(
       ? 1 - scene.mix
       : 0
     : scene.previous === 'notebook' && scene.mix < 1
-      ? scene.mix
+      ? Math.min(1, scene.mix * 6)
       : 1
   if (trackAlpha > 0.001) {
     ctx.save()

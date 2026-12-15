@@ -810,7 +810,10 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       {/* HUD de partida. */}
       {phase === 'playing' && (
         <>
-          <div className="pointer-events-none absolute left-4 top-4 z-20 sm:left-7 sm:top-6">
+          <div
+            className="pointer-events-none absolute left-4 top-4 z-20 sm:left-7 sm:top-6"
+            style={{ textShadow: darkStage ? '0 1px 7px rgba(0,0,0,0.6)' : '0 0 9px rgba(255,255,255,0.85)' }}
+          >
             <div className={`text-[30px] font-bold leading-none tabular-nums sm:text-[38px] ${darkStage ? 'text-white' : 'text-ink'}`}>
               {String(liveScore).padStart(5, '0')}
             </div>
@@ -847,7 +850,8 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -10 }}
                 transition={{ duration: 0.28, ease: 'easeOut' }}
-                className={`pointer-events-none absolute left-1/2 top-[9%] z-20 -translate-x-1/2 text-center ${darkStage ? 'text-white' : 'text-ink'}`}
+                className={`pointer-events-none absolute inset-x-0 top-[9%] z-20 mx-auto w-fit text-center ${darkStage ? 'text-white' : 'text-ink'}`}
+                style={{ textShadow: darkStage ? '0 1px 8px rgba(0,0,0,0.6)' : '0 0 10px rgba(255,255,255,0.85)' }}
               >
                 <span className="block text-[28px] font-black leading-none tabular-nums tracking-[-0.02em] sm:text-[34px]">
                   {thousand.value.toLocaleString('es-CL')}
@@ -1089,7 +1093,7 @@ function SlidersGlyph({ className }: { className?: string }) {
 /** La «o» de brop es el propio personaje (silueta con esquina doblada y ojos). */
 function BropMark({ className }: { className?: string }) {
   return (
-    <svg className={className} viewBox="-42 -47 84 94" aria-hidden>
+    <svg className={className} viewBox="-48 -53 96 106" aria-hidden>
       <defs>
         <mask id="brop-mark-cut">
           <rect x="-42" y="-47" width="84" height="94" fill="#fff" />
@@ -1098,6 +1102,13 @@ function BropMark({ className }: { className?: string }) {
           <rect x="14" y="-6" width="11" height="25" rx="5" fill="#000" />
         </mask>
       </defs>
+      <path
+        fill="#FFFFFF"
+        stroke="#FFFFFF"
+        strokeWidth="12"
+        strokeLinejoin="round"
+        d="M-38 -25 C-41 -37 -31 -43 -19 -43 Q-2 -45 14 -43 L38 -19 C35 -3 42 17 38 28 Q36 42 22 42 Q0 44 -22 42 Q-39 42 -38 27 Q-34 0 -38 -25Z"
+      />
       <path
         mask="url(#brop-mark-cut)"
         fill="currentColor"
@@ -1112,10 +1123,15 @@ function BropLogo() {
     <h1
       aria-label="brop"
       className="inline-flex items-baseline text-[124px] leading-none tracking-[-0.045em] text-ink drop-shadow-[0_1px_0_rgba(255,255,255,0.35)] sm:text-[190px]"
-      style={{ fontFamily: '"Arial Black", "Arial Bold", Gadget, sans-serif', fontWeight: 900 }}
+      style={{
+        fontFamily: '"Arial Black", "Arial Bold", Gadget, sans-serif',
+        fontWeight: 900,
+        WebkitTextStroke: '0.09em #FFFFFF',
+        paintOrder: 'stroke fill',
+      }}
     >
       <span aria-hidden>br</span>
-      <BropMark className="mx-[0.02em] h-[0.74em] w-[0.67em] shrink-0" />
+      <BropMark className="mx-[0.01em] h-[0.84em] w-[0.76em] shrink-0" />
       <span aria-hidden>p</span>
     </h1>
   )
@@ -1138,7 +1154,7 @@ function MenuLink({ icon, label, onClick }: { icon: ReactNode; label: string; on
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="flex h-12 w-12 items-center justify-center rounded-2xl text-ink/75 outline-none transition-colors hover:bg-ink/[0.07] hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/25"
+      className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/75 text-ink shadow-[0_8px_18px_-10px_rgba(0,0,0,0.55)] outline-none backdrop-blur-sm transition-colors hover:bg-white/95 focus-visible:ring-2 focus-visible:ring-ink/25"
     >
       {icon}
     </button>
