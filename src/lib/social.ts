@@ -116,6 +116,8 @@ export type BropStatus = {
   month_best: number
   season: string
   physics_version: number
+  /** `true` solo para el administrador (lo decide el servidor con su correo verificado). */
+  admin?: boolean
 }
 export type PersonalizationStatus = {
   frame: boolean

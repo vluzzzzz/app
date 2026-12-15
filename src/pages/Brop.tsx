@@ -204,6 +204,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     }
   })
   const [debug, setDebug] = useState<DebugSettings>(DEBUG_OFF)
+  const isAdminRef = useRef(false)
   const debugRef = useRef<DebugSettings>(DEBUG_OFF)
   /** Una partida con pruebas activas no se envía al servidor. */
   const debugUsedRef = useRef(false)
@@ -242,6 +243,9 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   }, [cat])
   useEffect(() => {
     unlockedRef.current = !!server?.unlocked
+    // Las herramientas de prueba son solo del administrador que confirma el servidor.
+    isAdminRef.current = !!server?.admin
+    if (!server?.admin) setDebug(DEBUG_OFF)
   }, [server])
   useEffect(() => {
     soundRef.current = soundOn
@@ -267,6 +271,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey && e.shiftKey && e.code === 'KeyD')) return
+      if (!isAdminRef.current) return
       e.preventDefault()
       setAdminOn((on) => {
         const next = !on
@@ -973,7 +978,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
         )}
       </AnimatePresence>
 
-      {adminOn && (
+      {adminOn && !!server?.admin && (
         <DebugPanel
           value={debug}
           onChange={setDebug}
