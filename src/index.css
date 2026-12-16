@@ -328,3 +328,27 @@ body {
   }
 }
 
+
+/* Brop en la barra lateral: parpadeo de ojos cada 4,7 s (300 ms de cierre). */
+.brop-eye {
+  transform-box: fill-box;
+  transform-origin: 50% 55%;
+  animation: brop-eye-blink 4.7s infinite;
+}
+@keyframes brop-eye-blink {
+  0%,
+  93.617% {
+    transform: scaleY(1);
+  }
+  95.745% {
+    transform: scaleY(0.12);
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brop-eye {
+    animation: none;
+  }
+}

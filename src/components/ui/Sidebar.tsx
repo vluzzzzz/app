@@ -8,10 +8,10 @@ import { useSocial } from '../../features/social/store'
 import { avatarSrc } from '../../lib/avatars'
 import { FolderGlyph, folderRgb } from '../../features/subjects/FolderArt'
 import { Reveal, revealRow } from './Reveal'
+import { BropNavRow } from './BropNavRow'
 import { SPRING } from '../../lib/motion'
 import { ChatList } from '../../features/chat/ChatList'
 import {
-  BropIcon,
   CalculatorIcon,
   CalendarIcon,
   ChevronDown,
@@ -87,7 +87,7 @@ function Branch({ depth, last, lead, children }: { depth: number; last: boolean;
   )
 }
 
-type NavName = 'inicio' | 'calendario' | 'horario' | 'brop' | 'comunidad' | 'ajustes'
+type NavName = 'inicio' | 'calendario' | 'horario' | 'comunidad' | 'ajustes'
 
 function UsersFilledIcon({ className }: { className?: string }) {
   return (
@@ -103,7 +103,7 @@ function UsersFilledIcon({ className }: { className?: string }) {
 /** Ícono de las secciones principales en duotono: silueta rellena tenue detrás del outline. */
 function NavGlyph({ name }: { name: NavName }) {
   const outline =
-    name === 'inicio' ? <HomeIcon /> : name === 'calendario' ? <CalendarIcon /> : name === 'horario' ? <ClockIcon /> : name === 'brop' ? <BropIcon /> : name === 'comunidad' ? <UsersIcon /> : <SettingsIcon />
+    name === 'inicio' ? <HomeIcon /> : name === 'calendario' ? <CalendarIcon /> : name === 'horario' ? <ClockIcon /> : name === 'comunidad' ? <UsersIcon /> : <SettingsIcon />
   const filled =
     name === 'inicio' ? (
       <HomeFilledIcon />
@@ -111,8 +111,6 @@ function NavGlyph({ name }: { name: NavName }) {
       <CalendarFilledIcon />
     ) : name === 'horario' ? (
       <ClockFilledIcon />
-    ) : name === 'brop' ? (
-      <BropIcon />
     ) : name === 'comunidad' ? (
       <UsersFilledIcon />
     ) : (
@@ -500,7 +498,7 @@ export function Sidebar({
           <Row collapsed={collapsed} icon={<NavGlyph name="inicio" />} label="Inicio" active={onHome} onClick={() => navigate({ name: 'inicio' })} />
           <Row collapsed={collapsed} icon={<NavGlyph name="calendario" />} label="Calendario" active={route.name === 'calendario'} onClick={() => navigate({ name: 'calendario' })} />
           <Row collapsed={collapsed} icon={<NavGlyph name="horario" />} label="Horario" active={route.name === 'horario'} onClick={() => navigate({ name: 'horario' })} />
-          <Row collapsed={collapsed} icon={<NavGlyph name="brop" />} label="Brop" active={route.name === 'brop'} onClick={() => navigate({ name: 'brop' })} />
+          <BropNavRow collapsed={collapsed} active={route.name === 'brop'} onClick={() => navigate({ name: 'brop' })} />
           <Row
             collapsed={collapsed}
             icon={<NavGlyph name="comunidad" />}
