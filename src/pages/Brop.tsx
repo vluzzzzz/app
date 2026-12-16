@@ -153,26 +153,6 @@ const JUMP_SCORES = [0, 5000, 19900, 39900, 59900, 79900, 90000, 100500]
 export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   const storeBrop = useSocial((s) => s.brop)
   const isDesktop = useIsDesktop()
-  // En el celular el juego exige horizontal: en vertical se muestra un aviso y
-  // la simulación queda en pausa hasta girar el dispositivo.
-  const [portrait, setPortrait] = useState(
-    () => typeof window !== 'undefined' && !!window.matchMedia?.('(orientation: portrait)').matches,
-  )
-  const needRotate = !isDesktop && portrait
-  const needRotateRef = useRef(false)
-  needRotateRef.current = needRotate
-  useEffect(() => {
-    const mq = window.matchMedia?.('(orientation: portrait)')
-    if (!mq) return
-    const apply = () => setPortrait(mq.matches)
-    apply()
-    mq.addEventListener?.('change', apply)
-    window.addEventListener('resize', apply)
-    return () => {
-      mq.removeEventListener?.('change', apply)
-      window.removeEventListener('resize', apply)
-    }
-  }, [])
   const [server, setServer] = useState<BropStatus | null>(storeBrop)
   const [phase, setPhase] = useState<Phase>('menu')
   const [panel, setPanel] = useState<Panel>('none')
@@ -466,7 +446,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     const step = 1 / 120
     preloadWorldArt(demoWorldRef.current, DEMO_WORLDS[(worldIndex + 1) % DEMO_WORLDS.length])
     const loop = (now: number) => {
-      if (document.hidden || needRotateRef.current) {
+      if (document.hidden) {
         last = now
         raf = requestAnimationFrame(loop)
         return
@@ -576,7 +556,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     const step = 1 / 120
     const loop = (now: number) => {
       const s = stateRef.current
-      if (document.hidden || needRotateRef.current) {
+      if (document.hidden) {
         last = now
         raf = requestAnimationFrame(loop)
         return
@@ -826,35 +806,6 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       onPointerCancel={onPointerCancel}
     >
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
-
-      {needRotate && (
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          onPointerMove={(e) => e.stopPropagation()}
-          onPointerUp={(e) => e.stopPropagation()}
-          className="absolute inset-0 z-[60] flex flex-col items-center justify-center gap-4 bg-[#FAF9F5] px-8 text-center dark:bg-black"
-        >
-          <svg
-            viewBox="0 0 64 64"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2.2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden
-            className="h-16 w-16 text-ink/70 motion-safe:animate-[brop-rotate_2.2s_ease-in-out_infinite]"
-          >
-            <rect x="21" y="8" width="22" height="48" rx="5" />
-            <path d="M28 12h8" />
-            <path d="M10 34a22 22 0 0 0 5 14M54 30a22 22 0 0 0-5-14" opacity="0.45" />
-            <path d="M2 22l8 6 4-9M62 42l-8-6-4 9" />
-          </svg>
-          <p className="text-[19px] font-bold tracking-[-0.01em] text-ink">Gira tu teléfono</p>
-          <p className="max-w-[240px] text-[13px] leading-snug text-ink/55">
-            Brop se juega en horizontal. Gira el dispositivo para seguir.
-          </p>
-        </div>
-      )}
 
       {/* Saldo siempre arriba a la derecha. */}
       {/* Contador sin recuadro: en partida muestra los Brods de esta partida (desde 0);

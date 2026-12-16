@@ -299,9 +299,3 @@ body {
   }
 }
 
-@keyframes brop-rotate {
-  0%, 15% { transform: rotate(0deg); }
-  60%, 85% { transform: rotate(-90deg); }
-  100% { transform: rotate(-90deg); }
-}
-
