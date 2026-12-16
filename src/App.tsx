@@ -290,7 +290,8 @@ export default function App() {
               : 'lg:my-2 lg:mr-2 lg:h-auto lg:rounded-[12px] lg:bg-surface lg:shadow-[0_0_0_1px_rgb(var(--card-brd)/0.07),0_1px_3px_rgb(0_0_0/0.05),0_8px_24px_-12px_rgb(0_0_0/0.12)]'
           }`}
         >
-        {isDesktop && !immersive && <TopBar route={route} navigate={nav} />}
+        {/* Brop no lleva barra superior (solo la lateral); el juego va a pantalla completa dentro del panel. */}
+        {isDesktop && !onBrop && <TopBar route={route} navigate={nav} />}
         <main className="h-full w-full overflow-hidden lg:min-h-0 lg:flex-1">
           {/* Entrada por `key` (sin `exit` bloqueante) → nunca se queda en blanco al
               navegar rápido. Un ErrorBoundary por ruta captura un crash de página y se
