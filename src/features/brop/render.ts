@@ -841,7 +841,7 @@ function drawPlayer(ctx: CanvasRenderingContext2D, s: SimState, vis: Visual, st:
   ctx.restore()
 }
 
-const COLLECT = { popMs: 130, flightMs: 670, arriveMs: 800, rise: 9, maxScale: 1.35, endScale: 0.765, tilt: 0.2 }
+const COLLECT = { popMs: 130, flightMs: 670, arriveMs: 800, rise: 9, maxScale: 1.35, endScale: 0.9, tilt: 0.2 }
 
 function bezier(a: number, b: number, c: number, d: number, p: number): number {
   const q = 1 - p
@@ -908,7 +908,10 @@ function drawCollectEffects(
       scale = COLLECT.maxScale - (COLLECT.maxScale - COLLECT.endScale) * p
       rot = COLLECT.tilt * Math.sin(p * Math.PI)
     }
-    const size = (28 * e.k * scale) / 24
+    // En celular el Brod volador no debe encogerse: se garantiza un tamaño
+    // mínimo en pantalla (en PC se mantiene el tamaño proporcional a la cámara).
+    const baseSize = vp.height < 500 ? Math.max(28 * e.k, 36) : 28 * e.k
+    const size = (baseSize * scale) / 24
     ctx.save()
     ctx.translate(x, y)
     ctx.rotate(rot)

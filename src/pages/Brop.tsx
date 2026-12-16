@@ -346,8 +346,10 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       const rotated =
         document.documentElement.classList.contains('brop-landscape') &&
         !!window.matchMedia?.('(orientation: portrait)').matches
-      // Con la interfaz girada 90° (horario): pantalla -> coordenadas locales.
-      target = rotated ? { x: sy, y: -sx } : { x: sx, y: sy }
+      // Con la interfaz girada 90°: el origen local (0,0) cae en la esquina
+      // superior derecha de la pantalla. Pantalla -> coordenadas locales:
+      // localX = screenY, localY = alturaLocal - screenX.
+      target = rotated ? { x: sy, y: height - sx } : { x: sx, y: sy }
     }
     if (phaseRef.current === 'playing' || phaseRef.current === 'over') {
       const s = stateRef.current
