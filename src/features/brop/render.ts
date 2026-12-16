@@ -690,7 +690,8 @@ function drawCollectible(
   ctx.translate(baseX - size / 2, y - size / 2)
   ctx.scale(size / 24, size / 24)
   ctx.fillStyle = ink
-  ctx.fill(BROD_PATH)
+  // evenodd: los ojos y la esquina doblada son huecos en espacio negativo.
+  ctx.fill(BROD_PATH, 'evenodd')
   ctx.restore()
 }
 
@@ -861,6 +862,7 @@ function drawCollectEffects(
   vis: Visual,
   target: { x: number; y: number },
   ink: string,
+  vp: Viewport,
 ): number {
   let arrived = 0
   const alive: CollectEffect[] = []
@@ -891,8 +893,18 @@ function drawCollectEffects(
     } else {
       const p = ease(Math.min(1, (el - COLLECT.popMs) / COLLECT.flightMs))
       const k = e.k
-      x = bezier(e.sx, e.sx + 30 * k, target.x - 75 * k, target.x, p)
-      y = bezier(e.sy - COLLECT.rise * k, e.sy - 145 * k, target.y + 36 * k, target.y, p)
+      const startY = e.sy - COLLECT.rise * k
+      const dx = target.x - e.sx
+      const dir = dx >= 0 ? 1 : -1
+      const dist = Math.abs(dx)
+      // Arco proporcional al alto de la pantalla y con el vértice SIEMPRE
+      // dentro del área visible (en celular el alto es chico y antes se salía).
+      const arc = Math.min(vp.height * 0.22, 170 * k)
+      const peakY = Math.max(14, Math.min(startY, target.y) - arc)
+      const c1x = e.sx + dir * Math.min(30 * k, dist * 0.25)
+      const c2x = target.x - dir * Math.min(60 * k, dist * 0.3)
+      x = bezier(e.sx, c1x, c2x, target.x, p)
+      y = bezier(startY, peakY, peakY, target.y, p)
       scale = COLLECT.maxScale - (COLLECT.maxScale - COLLECT.endScale) * p
       rot = COLLECT.tilt * Math.sin(p * Math.PI)
     }
@@ -903,7 +915,8 @@ function drawCollectEffects(
     ctx.scale(size, size)
     ctx.translate(-12, -12)
     ctx.fillStyle = ink
-    ctx.fill(BROD_PATH)
+    // evenodd: mantiene los ojos y la esquina doblada del Brod.
+    ctx.fill(BROD_PATH, 'evenodd')
     ctx.restore()
   }
   vis.effects = alive
@@ -1081,5 +1094,5 @@ export function drawScene(
   ctx.setTransform(vp.dpr, 0, 0, vp.dpr, 0, 0)
   drawVignette(ctx, vp)
   const aim = target ?? { x: vp.width - 40, y: 36 }
-  return drawCollectEffects(ctx, vis, aim, scene.tone === 'dark' ? '#FFFFFF' : st.ink)
+  return drawCollectEffects(ctx, vis, aim, scene.tone === 'dark' ? '#FFFFFF' : st.ink, vp)
 }
