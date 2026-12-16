@@ -11,6 +11,7 @@ import type { Route } from '../App'
 import { call, type BropRanking, type BropStatus } from '../lib/social'
 import { flagUrl } from '../lib/scales'
 import { SPRING } from '../lib/motion'
+import { useIsDesktop } from '../lib/useIsDesktop'
 import { attempt, useSocial } from '../features/social/store'
 import {
   advance,
@@ -151,6 +152,27 @@ const JUMP_SCORES = [0, 5000, 19900, 39900, 59900, 79900, 90000, 100500]
  */
 export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   const storeBrop = useSocial((s) => s.brop)
+  const isDesktop = useIsDesktop()
+  // En el celular el juego exige horizontal: en vertical se muestra un aviso y
+  // la simulación queda en pausa hasta girar el dispositivo.
+  const [portrait, setPortrait] = useState(
+    () => typeof window !== 'undefined' && !!window.matchMedia?.('(orientation: portrait)').matches,
+  )
+  const needRotate = !isDesktop && portrait
+  const needRotateRef = useRef(false)
+  needRotateRef.current = needRotate
+  useEffect(() => {
+    const mq = window.matchMedia?.('(orientation: portrait)')
+    if (!mq) return
+    const apply = () => setPortrait(mq.matches)
+    apply()
+    mq.addEventListener?.('change', apply)
+    window.addEventListener('resize', apply)
+    return () => {
+      mq.removeEventListener?.('change', apply)
+      window.removeEventListener('resize', apply)
+    }
+  }, [])
   const [server, setServer] = useState<BropStatus | null>(storeBrop)
   const [phase, setPhase] = useState<Phase>('menu')
   const [panel, setPanel] = useState<Panel>('none')
@@ -444,7 +466,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     const step = 1 / 120
     preloadWorldArt(demoWorldRef.current, DEMO_WORLDS[(worldIndex + 1) % DEMO_WORLDS.length])
     const loop = (now: number) => {
-      if (document.hidden) {
+      if (document.hidden || needRotateRef.current) {
         last = now
         raf = requestAnimationFrame(loop)
         return
@@ -554,7 +576,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     const step = 1 / 120
     const loop = (now: number) => {
       const s = stateRef.current
-      if (document.hidden) {
+      if (document.hidden || needRotateRef.current) {
         last = now
         raf = requestAnimationFrame(loop)
         return
@@ -622,6 +644,15 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   const startRun = useCallback(async () => {
     if (phaseRef.current === 'playing' || startingRef.current) return
     unlockAudio()
+    // En el celular intenta fijar horizontal (el navegador lo permite cuando la
+    // app corre instalada o en pantalla completa; si no, el aviso de giro basta).
+    if (!isDesktop) {
+      try {
+        await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> })?.lock?.('landscape')
+      } catch {
+        /* sin permiso de orientación */
+      }
+    }
     startingRef.current = true
     setStarting(true)
     try {
@@ -664,7 +695,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       startingRef.current = false
       setStarting(false)
     }
-  }, [draw, refreshStatus, server])
+  }, [draw, isDesktop, refreshStatus, server])
 
   const goMenu = useCallback(() => {
     demoStateRef.current = createDemoState()
@@ -738,36 +769,46 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     }
   }, [doDuck, doJump, startRun])
 
-  // Gesto táctil: deslizar arriba salta; abajo se agacha un momento.
-  const swipeRef = useRef<{ y: number; id: number } | null>(null)
+  // Gesto táctil: tocar o deslizar arriba salta; deslizar hacia abajo y
+  // mantener el dedo apoyado agacha mientras siga presionado. Al soltar vuelve
+  // a la normalidad (nada de temporizadores que lo levanten solos).
+  const swipeRef = useRef<{ y: number; id: number; ducking: boolean } | null>(null)
   const onPointerDown = (e: ReactPointerEvent) => {
     if (phaseRef.current !== 'playing') return
-    swipeRef.current = { y: e.clientY, id: e.pointerId }
+    swipeRef.current = { y: e.clientY, id: e.pointerId, ducking: false }
     ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
   }
   const onPointerMove = (e: ReactPointerEvent) => {
     const sw = swipeRef.current
     if (!sw || sw.id !== e.pointerId || phaseRef.current !== 'playing') return
+    if (sw.ducking) return
     const dy = e.clientY - sw.y
     if (dy < -24) {
       swipeRef.current = null
       doJump()
     } else if (dy > 24) {
-      swipeRef.current = null
+      sw.ducking = true
       doDuck(true)
-      window.setTimeout(() => doDuck(false), 420)
     }
   }
   const onPointerUp = (e: ReactPointerEvent) => {
     const sw = swipeRef.current
     swipeRef.current = null
-    if (!sw || sw.id !== e.pointerId || phaseRef.current !== 'playing') return
+    if (!sw || sw.id !== e.pointerId) return
+    if (sw.ducking) {
+      doDuck(false)
+      return
+    }
+    if (phaseRef.current !== 'playing') return
     const dy = e.clientY - sw.y
     if (dy < -24) doJump()
-    else if (dy > 24) {
-      doDuck(true)
-      window.setTimeout(() => doDuck(false), 420)
-    }
+    else if (dy > 24) doDuck(false)
+    else if (Math.abs(dy) <= 24) doJump()
+  }
+  const onPointerCancel = () => {
+    const sw = swipeRef.current
+    swipeRef.current = null
+    if (sw?.ducking) doDuck(false)
   }
 
   const unlocked = !!server?.unlocked
@@ -782,9 +823,38 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      onPointerCancel={() => (swipeRef.current = null)}
+      onPointerCancel={onPointerCancel}
     >
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
+
+      {needRotate && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          onPointerMove={(e) => e.stopPropagation()}
+          onPointerUp={(e) => e.stopPropagation()}
+          className="absolute inset-0 z-[60] flex flex-col items-center justify-center gap-4 bg-[#FAF9F5] px-8 text-center dark:bg-black"
+        >
+          <svg
+            viewBox="0 0 64 64"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2.2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+            className="h-16 w-16 text-ink/70 motion-safe:animate-[brop-rotate_2.2s_ease-in-out_infinite]"
+          >
+            <rect x="21" y="8" width="22" height="48" rx="5" />
+            <path d="M28 12h8" />
+            <path d="M10 34a22 22 0 0 0 5 14M54 30a22 22 0 0 0-5-14" opacity="0.45" />
+            <path d="M2 22l8 6 4-9M62 42l-8-6-4 9" />
+          </svg>
+          <p className="text-[19px] font-bold tracking-[-0.01em] text-ink">Gira tu teléfono</p>
+          <p className="max-w-[240px] text-[13px] leading-snug text-ink/55">
+            Brop se juega en horizontal. Gira el dispositivo para seguir.
+          </p>
+        </div>
+      )}
 
       {/* Saldo siempre arriba a la derecha. */}
       {/* Contador sin recuadro: en partida muestra los Brods de esta partida (desde 0);
@@ -903,7 +973,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
           {showControls && (
             <div className="pointer-events-none absolute inset-x-0 bottom-28 flex justify-center sm:bottom-8">
               <p className="rounded-full bg-white/50 px-3 py-1 text-[11px] font-medium text-ink/55 backdrop-blur-sm dark:bg-black/30">
-                Espacio / ↑ saltar · ↓ agacharse · desliza en el celular
+                Espacio / ↑ saltar · ↓ agacharse · en el celular desliza arriba para saltar y mantén abajo para agacharte
               </p>
             </div>
           )}

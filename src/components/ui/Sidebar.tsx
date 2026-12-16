@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import type { Route } from '../../App'
 import type { RamoFolder, Shortcut, Subject } from '../../lib/types'
 import { useAppStore } from '../../store/useAppStore'
+import { useChromeStore } from '../../store/useChromeStore'
 import { useSocial } from '../../features/social/store'
 import { avatarSrc } from '../../lib/avatars'
 import { FolderGlyph, folderRgb } from '../../features/subjects/FolderArt'
@@ -349,9 +350,13 @@ export function Sidebar({
   const [openSet, toggleOpen] = useStoredSet('ui.ramosOpen')
   const [sections, toggleSection] = useStoredSet('ui.sidebarSections', ['chats', 'ramos', 'accesos'])
 
-  // Brop es una superficie inmersiva: la barra se esconde y vuelve al acercar el
-  // mouse al borde izquierdo. No reserva espacio, así el juego usa todo el ancho.
-  const immersive = route.name === 'brop'
+  // En Brop la barra se ve igual que en Calendario/Horario. Si el usuario pulsa
+  // el botón de ocultar, entra en modo inmersivo: se esconde y vuelve al acercar
+  // el cursor al borde izquierdo.
+  const bropFocus = useChromeStore((s) => s.bropFocus)
+  const setBropFocus = useChromeStore((s) => s.setBropFocus)
+  const onBrop = route.name === 'brop'
+  const immersive = onBrop && bropFocus
   const [peek, setPeek] = useState(false)
   useEffect(() => {
     if (!immersive) setPeek(false)
@@ -402,7 +407,7 @@ export function Sidebar({
         style={immersive ? { transform: peek ? 'translateX(0)' : 'translateX(-100%)' } : undefined}
         className={`app-chrome flex h-full flex-col text-ink ${
           immersive
-            ? `fixed left-0 top-0 z-40 shadow-[0_28px_70px_-24px_rgb(0_0_0/0.45)] transition-transform duration-300 ease-out ${collapsed ? 'w-[64px]' : 'w-[264px]'}`
+            ? `fixed left-0 top-0 z-40 bg-[rgb(var(--frame))] shadow-[0_28px_70px_-24px_rgb(0_0_0/0.45)] transition-transform duration-300 ease-out ${collapsed ? 'w-[64px]' : 'w-[264px]'}`
             : `shrink-0 transition-[width] duration-200 ${collapsed ? 'w-[64px]' : 'w-[264px]'}`
         }`}
       >
@@ -416,9 +421,16 @@ export function Sidebar({
         )}
         <button
           type="button"
-          onClick={() => setMini(!collapsed)}
-          aria-label={collapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
-          title={collapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
+          onClick={() => {
+            if (onBrop) {
+              setBropFocus(!immersive)
+              setPeek(false)
+              return
+            }
+            setMini(!collapsed)
+          }}
+          aria-label={immersive ? 'Fijar barra lateral' : onBrop ? 'Ocultar barra lateral' : collapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
+          title={immersive ? 'Fijar barra lateral' : onBrop ? 'Ocultar barra lateral (vuelve al acercar el cursor)' : collapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
           className="flex h-8 w-8 items-center justify-center rounded-lg text-ink/50 transition-colors hover:bg-ink/[0.05] hover:text-ink"
         >
           <SidebarIcon className="h-[18px] w-[18px]" />

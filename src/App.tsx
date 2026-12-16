@@ -41,6 +41,7 @@ import { useRamoPrefetch } from './features/workspace/prefetch'
 import { EASE } from './lib/motion'
 import { accentGhost, accentLightRgb, accentRgb, chromeRgb, lighten } from './lib/accents'
 import { useAppStore } from './store/useAppStore'
+import { useChromeStore } from './store/useChromeStore'
 
 export type Route =
   | { name: 'inicio' }
@@ -139,6 +140,8 @@ export default function App() {
   const onboarded = useAppStore((s) => s.onboarded)
   const subjects = useAppStore((s) => s.subjects)
   const chatLayout = useAppStore((s) => s.chatLayout)
+  const bropFocus = useChromeStore((s) => s.bropFocus)
+  const setBropFocus = useChromeStore((s) => s.setBropFocus)
 
   // En el link público (/horario/...) el tema lo maneja el propio visitante
   // (interruptor en SharedHorarioView), no el tema guardado de la app.
@@ -189,12 +192,19 @@ export default function App() {
     )
   }, [accent, theme])
 
-  const immersive = route.name === 'brop'
+  // Brop usa el mismo formato que Calendario/Horario. Solo si el usuario pulsa
+  // el botón de ocultar barra entra en modo inmersivo (la barra vuelve al pasar
+  // el cursor por el borde izquierdo).
+  const onBrop = route.name === 'brop'
+  const immersive = onBrop && bropFocus
+  useEffect(() => {
+    if (!onBrop && bropFocus) setBropFocus(false)
+  }, [onBrop, bropFocus, setBropFocus])
   const showTabBar =
-    TAB_ROUTES.includes(route.name as TabId) || route.name === 'ramo' || immersive
+    TAB_ROUTES.includes(route.name as TabId) || route.name === 'ramo' || onBrop
   const tabBarHidden = useMobileChrome((s) => s.hideTabBar > 0)
   const activeTab: TabId | null =
-    route.name === 'ramo' ? 'ramos' : immersive ? null : (route.name as TabId)
+    route.name === 'ramo' ? 'ramos' : onBrop ? null : (route.name as TabId)
   const key =
     route.name === 'subject'
       ? `subject-${route.id}`
@@ -271,9 +281,11 @@ export default function App() {
             Brop es inmersivo: sin margen, sin radio y sin barra superior. */}
         <div
           className={`mx-auto flex h-full w-full flex-col lg:min-w-0 lg:max-w-none lg:flex-1 lg:overflow-hidden ${
+            onBrop ? 'max-w-none' : 'max-w-md'
+          } ${
             immersive
-              ? 'max-w-none lg:bg-surface'
-              : 'max-w-md lg:my-2 lg:mr-2 lg:h-auto lg:rounded-[12px] lg:bg-surface lg:shadow-[0_0_0_1px_rgb(var(--card-brd)/0.07),0_1px_3px_rgb(0_0_0/0.05),0_8px_24px_-12px_rgb(0_0_0/0.12)]'
+              ? 'lg:bg-surface'
+              : 'lg:my-2 lg:mr-2 lg:h-auto lg:rounded-[12px] lg:bg-surface lg:shadow-[0_0_0_1px_rgb(var(--card-brd)/0.07),0_1px_3px_rgb(0_0_0/0.05),0_8px_24px_-12px_rgb(0_0_0/0.12)]'
           }`}
         >
         {isDesktop && !immersive && <TopBar route={route} navigate={nav} />}
@@ -349,7 +361,7 @@ export default function App() {
         {/* En el Inicio de PC ya está el chat: el panel y su botón solo van en las demás páginas. */}
         {isDesktop && (
           <ChatDock
-            open={chatOpen && !immersive && route.name !== 'inicio' && route.name !== 'settings' && route.name !== 'campus'}
+            open={chatOpen && !onBrop && route.name !== 'inicio' && route.name !== 'settings' && route.name !== 'campus'}
             onClose={() => setChatDock(false)}
             context={route.name === 'ramo' ? route.id : undefined}
           />
@@ -357,7 +369,7 @@ export default function App() {
 
         {/* Botón flotante de Brody (solo PC): el panel "crece" desde aquí.
             Se oculta mientras el panel está abierto para no taparlo. */}
-        {isDesktop && !immersive && route.name !== 'inicio' && route.name !== 'settings' && route.name !== 'campus' && (
+        {isDesktop && !onBrop && route.name !== 'inicio' && route.name !== 'settings' && route.name !== 'campus' && (
           <motion.button
             type="button"
             onClick={() => setChatDock(true)}
