@@ -352,3 +352,65 @@ body {
     animation: none;
   }
 }
+
+/* Paper Arcade: botones del menú de Brop (cara de papel + base negra sólida). */
+.brop-play-button {
+  background: #faf9f3;
+  color: #191919;
+  border: 2px solid #191919;
+  border-radius: 8px;
+  box-shadow: 0 5px 0 #191919;
+  transform: translateY(0);
+  transition:
+    transform 150ms ease,
+    box-shadow 150ms ease;
+}
+.brop-play-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 0 #191919;
+}
+.brop-play-button:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 #191919;
+  transition-duration: 70ms;
+}
+.brop-menu-button {
+  background: #faf9f3;
+  color: #191919;
+  border: 1.8px solid #191919;
+  border-radius: 6px;
+  box-shadow: 0 3.5px 0 #191919;
+  transform: translateY(0);
+  transition:
+    transform 150ms ease,
+    box-shadow 150ms ease;
+}
+.brop-menu-button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4.5px 0 #191919;
+}
+.brop-menu-button:active {
+  transform: translateY(3px);
+  box-shadow: 0 0.5px 0 #191919;
+  transition-duration: 70ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .brop-play-button,
+  .brop-menu-button {
+    transition: none;
+  }
+  .brop-play-button:hover:not(:disabled),
+  .brop-play-button:active:not(:disabled),
+  .brop-menu-button:hover,
+  .brop-menu-button:active {
+    transform: translateY(0);
+  }
+  .brop-play-button:hover:not(:disabled),
+  .brop-play-button:active:not(:disabled) {
+    box-shadow: 0 5px 0 #191919;
+  }
+  .brop-menu-button:hover,
+  .brop-menu-button:active {
+    box-shadow: 0 3.5px 0 #191919;
+  }
+}

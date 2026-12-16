@@ -952,13 +952,8 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       <div
         ref={pillRef}
         className={`pointer-events-none absolute right-[max(1rem,env(safe-area-inset-right))] top-[max(1rem,env(safe-area-inset-top))] z-30 flex origin-center items-center gap-2 text-[clamp(20px,7cqh,26px)] font-extrabold leading-none tabular-nums sm:right-6 sm:top-6 ${hudDark ? 'text-white' : 'text-ink'}`}
-        style={{ textShadow: hudDark ? '0 1px 8px rgba(0,0,0,0.65)' : '0 0 10px rgba(255,255,255,0.9)' }}
       >
-        <span
-          ref={brodIconRef}
-          className="flex"
-          style={{ filter: hudDark ? 'drop-shadow(0 1px 5px rgba(0,0,0,0.6))' : 'drop-shadow(0 0 5px rgba(255,255,255,0.9))' }}
-        >
+        <span ref={brodIconRef} className="flex">
           <BrodIcon className="h-[clamp(28px,9cqh,36px)] w-[clamp(28px,9cqh,36px)]" />
         </span>
         {phase === 'playing' ? brodExtra : balance}
@@ -983,7 +978,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
                 onClick={() => (unlocked ? void startRun() : setPanel('gate'))}
                 disabled={starting}
                 aria-label={unlocked ? 'Jugar' : 'Desbloquear Brop'}
-                className="relative mt-[clamp(12px,4cqh,36px)] flex h-[clamp(46px,14cqh,60px)] w-[clamp(200px,55cqw,236px)] items-center justify-center rounded-2xl bg-ink text-[clamp(14px,4.2cqh,17px)] font-semibold text-surface shadow-[0_18px_38px_-18px_rgba(0,0,0,0.6)] outline-none transition-transform duration-200 hover:scale-[1.025] active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ink/30 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent disabled:opacity-60"
+                className="brop-play-button relative mt-[clamp(12px,4cqh,36px)] flex h-[clamp(46px,14cqh,60px)] w-[clamp(200px,55cqw,236px)] items-center justify-center text-[clamp(14px,4.2cqh,17px)] font-bold outline-none focus-visible:ring-2 focus-visible:ring-[#191919] focus-visible:ring-offset-2 focus-visible:ring-offset-white disabled:opacity-60"
               >
                 {starting ? 'Preparando' : unlocked ? 'Jugar' : 'Desbloquear'}
                 <span className="absolute right-5 flex items-center">
@@ -992,9 +987,9 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
               </button>
 
               <nav className="mt-[clamp(10px,3cqh,24px)] flex items-center gap-3">
-                <MenuLink icon={<RankGlyph className="h-[clamp(20px,6cqh,24px)] w-[clamp(20px,6cqh,24px)]" />} label="Ranking" onClick={() => setPanel('ranking')} />
-                <MenuLink icon={<ShirtGlyph className="h-[clamp(20px,6cqh,24px)] w-[clamp(20px,6cqh,24px)]" />} label="Personajes" onClick={() => setPanel('characters')} />
-                <MenuLink icon={<SlidersGlyph className="h-[clamp(20px,6cqh,24px)] w-[clamp(20px,6cqh,24px)]" />} label="Configuración" onClick={() => setPanel('settings')} />
+                <MenuLink icon={<RankingGlyph className="h-[clamp(19px,5.4cqh,22px)] w-[clamp(19px,5.4cqh,22px)]" />} label="Ranking" onClick={() => setPanel('ranking')} />
+                <MenuLink icon={<CustomizeGlyph className="h-[clamp(19px,5.4cqh,22px)] w-[clamp(19px,5.4cqh,22px)]" />} label="Personalización" onClick={() => setPanel('characters')} />
+                <MenuLink icon={<SettingsGlyph className="h-[clamp(19px,5.4cqh,22px)] w-[clamp(19px,5.4cqh,22px)]" />} label="Ajustes" onClick={() => setPanel('settings')} />
               </nav>
 
               <div className="absolute inset-x-[clamp(1rem,4cqw,2rem)] bottom-[max(0.75rem,3cqh)] flex items-end justify-between">
@@ -1328,20 +1323,49 @@ function ArrowGlyph({ className }: { className?: string }) {
   )
 }
 
-function ShirtGlyph({ className }: { className?: string }) {
+/** Ranking: podio de tres posiciones con Brop en el centro. */
+function RankingGlyph({ className }: { className?: string }) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M8.5 3.5 3 5.8l1.4 4.2 2.6-.7V20h10V9.3l2.6.7L21 5.8l-5.5-2.3a3.6 3.6 0 0 1-7 0Z" />
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M3 21v-5h6v5M9.5 21V9.5h5V21M15 21v-7.5h6V21M2.5 21h19" />
+      <path d="M9.5 4.5c0-1.3 1-2.3 2.3-2.3h2L15.5 4v2.8c0 1.3-1 2.3-2.3 2.3h-1.4c-1.3 0-2.3-1-2.3-2.3z" strokeWidth={1.5} />
+      <path d="M13.8 2.2V4l1.7 1.8" strokeWidth={1.3} />
+      <rect x="11" y="4.8" width="1.2" height="2.5" rx="0.6" fill="currentColor" stroke="none" />
+      <rect x="13.2" y="4.8" width="1.2" height="2.5" rx="0.6" fill="currentColor" stroke="none" />
     </svg>
   )
 }
 
-function SlidersGlyph({ className }: { className?: string }) {
+/** Personalización: silueta original de Brop con una pequeña gorra. */
+function CustomizeGlyph({ className }: { className?: string }) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M3.5 8H8M16 8h4.5M3.5 16H13M20.5 16H20" />
-      <circle cx="12" cy="8" r="2.6" />
-      <circle cx="16.5" cy="16" r="2.6" />
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden>
+      <g transform="translate(12 12.8) scale(0.19)">
+        <path
+          vectorEffect="non-scaling-stroke"
+          strokeWidth={1.7}
+          strokeLinejoin="round"
+          d="M-38 -25 C-41 -37 -31 -43 -19 -43 Q-2 -45 14 -43 L38 -19 C35 -3 42 17 38 28 Q36 42 22 42 Q0 44 -22 42 Q-39 42 -38 27 Q-34 0 -38 -25Z"
+        />
+        <path vectorEffect="non-scaling-stroke" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" d="M14 -36Q13 -23 15 -19L32 -19Z" />
+        <rect x="-8" y="-6" width="11" height="25" rx="5" fill="currentColor" stroke="none" />
+        <rect x="14" y="-6" width="11" height="25" rx="5" fill="currentColor" stroke="none" />
+      </g>
+      <path strokeWidth={1.6} strokeLinejoin="round" d="M8.2 5.2C8.4 3.2 10 2 12.2 2c1.9 0 3.4.9 3.9 2.7l.1.7" />
+      <path strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" d="M8.2 5.2h8M16 5l2.5.4c.5.1.5.8 0 .9l-2.7.4" />
+    </svg>
+  )
+}
+
+/** Ajustes: tres controles deslizantes con marcas de eje de cuaderno. */
+function SettingsGlyph({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M2.5 6h19M2.5 12h19M2.5 18h19" strokeWidth={1.4} />
+      <path d="M2.5 4.6V7.4M21.5 10.6v2.8M2.5 16.6v2.8" strokeWidth={1.2} opacity={0.7} />
+      <rect x="14.2" y="3.8" width="2.6" height="4.4" rx="1" fill="#FAF9F3" />
+      <rect x="7.2" y="9.8" width="2.6" height="4.4" rx="1" fill="#FAF9F3" />
+      <rect x="13" y="15.8" width="2.6" height="4.4" rx="1" fill="#FAF9F3" />
     </svg>
   )
 }
@@ -1361,7 +1385,7 @@ function BropMark({ className }: { className?: string }) {
       <path
         fill="#FFFFFF"
         stroke="#FFFFFF"
-        strokeWidth="12"
+        strokeWidth="7"
         strokeLinejoin="round"
         d="M-38 -25 C-41 -37 -31 -43 -19 -43 Q-2 -45 14 -43 L38 -19 C35 -3 42 17 38 28 Q36 42 22 42 Q0 44 -22 42 Q-39 42 -38 27 Q-34 0 -38 -25Z"
       />
@@ -1378,28 +1402,18 @@ function BropLogo() {
   return (
     <h1
       aria-label="brop"
-      className="brop-logo inline-flex items-baseline leading-none tracking-[-0.045em] text-ink drop-shadow-[0_1px_0_rgba(255,255,255,0.35)]"
+      className="brop-logo inline-flex items-baseline leading-none tracking-[-0.045em] text-ink"
       style={{
         fontFamily: '"Arial Black", "Arial Bold", Gadget, sans-serif',
         fontWeight: 900,
-        WebkitTextStroke: '0.09em #FFFFFF',
+        WebkitTextStroke: '0.07em #FFFFFF',
         paintOrder: 'stroke fill',
       }}
     >
       <span aria-hidden>br</span>
-      <BropMark className="mx-[0.01em] h-[0.84em] w-[0.76em] shrink-0" />
+      <BropMark className="mx-[0.015em] h-[0.68em] w-[0.615em] shrink-0 translate-y-[0.015em]" />
       <span aria-hidden>p</span>
     </h1>
-  )
-}
-
-function RankGlyph({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M7 4h10v4.5a5 5 0 0 1-10 0z" />
-      <path d="M7 5.5H4.5V8a3 3 0 0 0 3.2 3M17 5.5h2.5V8a3 3 0 0 1-3.2 3" />
-      <path d="M12 13.5V18M8.5 21h7M9.5 18h5" />
-    </svg>
   )
 }
 
@@ -1410,7 +1424,7 @@ function MenuLink({ icon, label, onClick }: { icon: ReactNode; label: string; on
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="flex h-[clamp(40px,13cqh,48px)] w-[clamp(40px,13cqh,48px)] items-center justify-center rounded-2xl bg-white/75 text-ink shadow-[0_8px_18px_-10px_rgba(0,0,0,0.55)] outline-none backdrop-blur-sm transition-colors hover:bg-white/95 focus-visible:ring-2 focus-visible:ring-ink/25"
+      className="brop-menu-button flex h-[clamp(38px,12cqh,40px)] w-[clamp(40px,13cqw,42px)] items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-[#191919] focus-visible:ring-offset-2 focus-visible:ring-offset-white"
     >
       {icon}
     </button>

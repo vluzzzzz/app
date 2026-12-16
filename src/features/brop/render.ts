@@ -808,12 +808,12 @@ function drawPlayer(ctx: CanvasRenderingContext2D, s: SimState, vis: Visual, st:
   ctx.rotate(angle)
   ctx.scale(sx * PSCALE, sy * PSCALE)
 
-  // Halo blanco: se dibuja antes del cuerpo y asoma solo por fuera. En fondos
-  // oscuros y durante los cambios de mundo es más grueso para que Brop no se pierda.
+  // Halo blanco fino: se dibuja antes del cuerpo y asoma solo por fuera. En
+  // fondos oscuros se refuerza apenas lo justo para no perder la silueta.
   ctx.save()
   ctx.strokeStyle = '#FFFFFF'
-  ctx.globalAlpha = 0.5 + 0.5 * rim
-  ctx.lineWidth = 4 + 7 * rim
+  ctx.globalAlpha = 0.4 + 0.35 * rim
+  ctx.lineWidth = 1.8 + 1.8 * rim
   ctx.lineJoin = 'round'
   ctx.stroke(BODY_PATH)
   ctx.restore()
