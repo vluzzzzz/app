@@ -324,10 +324,14 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     const c = canvasRef.current
     const ctx = c?.getContext('2d')
     if (!c || !ctx) return
-    const rect = c.getBoundingClientRect()
-    if (rect.width < 2 || rect.height < 2) return
+    // OJO: en celular vertical #root va girado 90°, así que getBoundingClientRect
+    // devuelve ancho/alto intercambiados. El tamaño real de maquetación se toma
+    // con clientWidth/clientHeight para que el juego no se estire ni se aplaste.
+    const width = c.clientWidth
+    const height = c.clientHeight
+    if (width < 2 || height < 2) return
     const dpr = Math.min(2, window.devicePixelRatio || 1)
-    const vp = { width: rect.width, height: rect.height, dpr }
+    const vp = { width, height, dpr }
     const low = reducedRef.current
     const dbg = debugRef.current
     let arrived = 0
@@ -336,7 +340,14 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     const iconEl = brodIconRef.current
     if (iconEl) {
       const r = iconEl.getBoundingClientRect()
-      target = { x: r.left + r.width / 2 - rect.left, y: r.top + r.height / 2 - rect.top }
+      const box = c.getBoundingClientRect()
+      const sx = r.left + r.width / 2 - box.left
+      const sy = r.top + r.height / 2 - box.top
+      const rotated =
+        document.documentElement.classList.contains('brop-landscape') &&
+        !!window.matchMedia?.('(orientation: portrait)').matches
+      // Con la interfaz girada 90° (horario): pantalla -> coordenadas locales.
+      target = rotated ? { x: sy, y: -sx } : { x: sx, y: sy }
     }
     if (phaseRef.current === 'playing' || phaseRef.current === 'over') {
       const s = stateRef.current
@@ -397,10 +408,10 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     const c = canvasRef.current
     if (!c) return
     const resize = () => {
-      const rect = c.getBoundingClientRect()
+      // clientWidth/clientHeight no se ven afectados por la rotación CSS.
       const dpr = Math.min(2, window.devicePixelRatio || 1)
-      c.width = Math.max(1, Math.round(rect.width * dpr))
-      c.height = Math.max(1, Math.round(rect.height * dpr))
+      c.width = Math.max(1, Math.round(c.clientWidth * dpr))
+      c.height = Math.max(1, Math.round(c.clientHeight * dpr))
       draw()
     }
     resize()

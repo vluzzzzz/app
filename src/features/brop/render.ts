@@ -149,7 +149,10 @@ const CITY: WorldId[] = ['sky', 'sunset', 'night']
 const CAMERA = { refH: 530, minW: 700, maxW: 1180, groundFrac: 0.84 }
 
 export function cameraFor(width: number, height: number): Camera {
-  let scale = Math.max(1, height) / CAMERA.refH
+  // En pantallas bajas (celular en horizontal) se acerca un poco la cámara para
+  // que el personaje y los obstáculos se vean más grandes y no perdidos.
+  const refH = height < 500 ? 360 : CAMERA.refH
+  let scale = Math.max(1, height) / refH
   if (width / scale > CAMERA.maxW) scale = width / CAMERA.maxW
   if (width / scale < CAMERA.minW) scale = width / CAMERA.minW
   scale = Math.max(0.35, Math.min(scale, 4))
