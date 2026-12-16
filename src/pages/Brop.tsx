@@ -38,7 +38,7 @@ import {
   type WorldId,
 } from '../features/brop/worlds'
 import { preloadWorldArt } from '../features/brop/background'
-import { playChime, unlockAudio } from '../features/brop/sound'
+import { playChime, playCollect, unlockAudio } from '../features/brop/sound'
 import { createDemoState, demoControl } from '../features/brop/demo'
 import { Avatar } from '../features/social/ui'
 import {
@@ -201,6 +201,10 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   const lastThousandRef = useRef(0)
   const lastCentRef = useRef(0)
   const thousandTimer = useRef<number | null>(null)
+  /** Último Brod recogido (id visual) y combo, para el sonido de recogida. */
+  const collectIdRef = useRef(0)
+  const collectStepRef = useRef(0)
+  const collectAtRef = useRef(-1e9)
   const [reduced, setReduced] = useState<boolean>(() => {
     try {
       const user = localStorage.getItem('brop.reduced') === '1'
@@ -402,6 +406,19 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       if (phaseRef.current === 'playing') {
         pulseAtRef.current = performance.now()
         setBrodExtra((n) => n + arrived)
+      }
+    }
+    // Sonido al recoger cada Brod (se dispara con el "pop" visual, no al llegar
+    // al contador). Varios seguidos suben de tono como un pequeño combo.
+    if (phaseRef.current === 'playing') {
+      let newest = 0
+      for (const e of visRef.current.effects) if (e.id > collectIdRef.current && e.id > newest) newest = e.id
+      if (newest > collectIdRef.current) {
+        collectIdRef.current = newest
+        const nowMs = performance.now()
+        collectStepRef.current = nowMs - collectAtRef.current < 900 ? Math.min(5, collectStepRef.current + 1) : 0
+        collectAtRef.current = nowMs
+        if (soundRef.current) playCollect(collectStepRef.current)
       }
     }
     // Pulso del contador: 280 ms, hasta 118 %, sin acumular escalas.
@@ -710,6 +727,9 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       debugUsedRef.current = debugRef.current.ghost
       lastThousandRef.current = 0
       lastCentRef.current = 0
+      collectIdRef.current = 0
+      collectStepRef.current = 0
+      collectAtRef.current = -1e9
       setScoreFlash(0)
       setPrevBest(Math.max(recordRef.current, st?.best ?? 0))
       setThousand(null)
