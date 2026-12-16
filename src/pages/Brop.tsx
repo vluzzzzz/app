@@ -229,6 +229,8 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   /** Último mundo mostrado fuera del avance por puntos, para fundir al cambiar. */
   const swapRef = useRef<{ world: WorldId; prev: WorldId | null; at: number }>({ world: 'notebook', prev: null, at: -1e9 })
   const inputsRef = useRef<BropInput[]>([])
+  /** Buffer de salto: si se pulsa justo antes de aterrizar, salta al tocar suelo. */
+  const pendingJumpAtRef = useRef<number | null>(null)
   const sessionRef = useRef<{ id: string; seed: number } | null>(null)
   const phaseRef = useRef<Phase>(phase)
   const panelRef = useRef<Panel>(panel)
@@ -587,6 +589,20 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       dt = Math.min(dt, 0.1)
       acc += dt
       while (acc >= step && !s.dead) {
+        // Salto en buffer: si el jugador pulsó saltar poco antes de aterrizar,
+        // se ejecuta en cuanto toca el suelo (en vez de perderse el input).
+        const pending = pendingJumpAtRef.current
+        if (pending != null) {
+          if (now - pending > 150) {
+            pendingJumpAtRef.current = null
+          } else if (s.grounded) {
+            pendingJumpAtRef.current = null
+            jump(s)
+            visRef.current.jumpStarted = s.t
+            inputsRef.current.push({ t: s.t, type: 'jump' })
+            setShowControls(false)
+          }
+        }
         advance(s, step, debugRef.current.ghost)
         acc -= step
       }
@@ -674,6 +690,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       stateRef.current = createState(Number(s.seed))
       visRef.current = emptyVisual(10)
       inputsRef.current = []
+      pendingJumpAtRef.current = null
       sessionRef.current = { id: s.session, seed: Number(s.seed) }
       finishedRef.current = false
       liveRewardRef.current = 0
@@ -707,13 +724,20 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     setResult(null)
     setLiveScore(0)
     setBrodExtra(0)
+    pendingJumpAtRef.current = null
     phaseRef.current = 'menu'
     setPhase('menu')
   }, [])
 
   const doJump = useCallback(() => {
     const s = stateRef.current
-    if (phaseRef.current !== 'playing' || s.dead || !s.grounded) return
+    if (phaseRef.current !== 'playing' || s.dead) return
+    if (!s.grounded) {
+      // Queda pedido: el bucle de juego lo ejecutará al aterrizar si es pronto.
+      pendingJumpAtRef.current = performance.now()
+      return
+    }
+    pendingJumpAtRef.current = null
     jump(s)
     visRef.current.jumpStarted = s.t
     inputsRef.current.push({ t: s.t, type: 'jump' })
@@ -723,6 +747,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   const doDuck = useCallback((on: boolean) => {
     const s = stateRef.current
     if (phaseRef.current !== 'playing' || s.dead || s.ducking === on) return
+    if (on) pendingJumpAtRef.current = null
     engineDuck(s, on)
     inputsRef.current.push({ t: s.t, type: on ? 'duck' : 'unduck' })
     setShowControls(false)
@@ -756,7 +781,9 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
         if (!e.repeat) doJump()
       } else if (e.code === 'ArrowDown') {
         e.preventDefault()
-        doDuck(true)
+        // Ignorar la repetición: si mantienes ↓ y saltas, no debe volver a
+        // agacharte en el aire ni cortar el salto.
+        if (!e.repeat) doDuck(true)
       }
     }
     const up = (e: KeyboardEvent) => {
@@ -783,7 +810,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       !!window.matchMedia?.('(orientation: portrait)').matches
     return rotated ? -e.clientX : e.clientY
   }
-  const swipeRef = useRef<{ y: number; id: number; ducking: boolean } | null>(null)
+  const swipeRef = useRef<{ y: number; id: number; ducking: boolean; duckY?: number } | null>(null)
   const onPointerDown = (e: ReactPointerEvent) => {
     if (phaseRef.current !== 'playing') return
     swipeRef.current = { y: uiY(e), id: e.pointerId, ducking: false }
@@ -792,13 +819,23 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   const onPointerMove = (e: ReactPointerEvent) => {
     const sw = swipeRef.current
     if (!sw || sw.id !== e.pointerId || phaseRef.current !== 'playing') return
-    if (sw.ducking) return
-    const dy = uiY(e) - sw.y
+    const y = uiY(e)
+    if (sw.ducking) {
+      // Manteniendo el dedo abajo: si lo arrastra hacia arriba, se levanta y salta.
+      if (y - (sw.duckY ?? sw.y) < -34) {
+        swipeRef.current = null
+        doDuck(false)
+        doJump()
+      }
+      return
+    }
+    const dy = y - sw.y
     if (dy < -24) {
       swipeRef.current = null
       doJump()
     } else if (dy > 24) {
       sw.ducking = true
+      sw.duckY = y
       doDuck(true)
     }
   }
