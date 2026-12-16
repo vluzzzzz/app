@@ -978,7 +978,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
                 onClick={() => (unlocked ? void startRun() : setPanel('gate'))}
                 disabled={starting}
                 aria-label={unlocked ? 'Jugar' : 'Desbloquear Brop'}
-                className="brop-play-button relative mt-[clamp(12px,4cqh,36px)] flex h-[clamp(46px,14cqh,60px)] w-[clamp(200px,55cqw,236px)] items-center justify-center text-[clamp(14px,4.2cqh,17px)] font-bold outline-none focus-visible:ring-2 focus-visible:ring-[#191919] focus-visible:ring-offset-2 focus-visible:ring-offset-white disabled:opacity-60"
+                className="brop-play-button relative mt-[clamp(12px,4cqh,36px)] flex h-[clamp(46px,14cqh,60px)] w-[clamp(200px,55cqw,236px)] items-center justify-center text-[clamp(16px,5cqh,21px)] font-bold outline-none focus-visible:ring-2 focus-visible:ring-[#191919] focus-visible:ring-offset-2 focus-visible:ring-offset-white disabled:opacity-60"
               >
                 {starting ? 'Preparando' : unlocked ? 'Jugar' : 'Desbloquear'}
                 <span className="absolute right-5 flex items-center">
@@ -988,7 +988,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
 
               <nav className="mt-[clamp(10px,3cqh,24px)] flex items-center gap-3">
                 <MenuLink icon={<RankingGlyph className="h-[clamp(19px,5.4cqh,22px)] w-[clamp(19px,5.4cqh,22px)]" />} label="Ranking" onClick={() => setPanel('ranking')} />
-                <MenuLink icon={<CustomizeGlyph className="h-[clamp(19px,5.4cqh,22px)] w-[clamp(19px,5.4cqh,22px)]" />} label="Personalización" onClick={() => setPanel('characters')} />
+                <MenuLink icon={<ShirtGlyph className="h-[clamp(19px,5.4cqh,22px)] w-[clamp(19px,5.4cqh,22px)]" />} label="Apariencia" onClick={() => setPanel('characters')} />
                 <MenuLink icon={<SettingsGlyph className="h-[clamp(19px,5.4cqh,22px)] w-[clamp(19px,5.4cqh,22px)]" />} label="Ajustes" onClick={() => setPanel('settings')} />
               </nav>
 
@@ -1336,23 +1336,11 @@ function RankingGlyph({ className }: { className?: string }) {
   )
 }
 
-/** Personalización: silueta original de Brop con una pequeña gorra. */
-function CustomizeGlyph({ className }: { className?: string }) {
+/** Apariencia: camiseta simple, con el mismo trazo que el resto de iconos. */
+function ShirtGlyph({ className }: { className?: string }) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden>
-      <g transform="translate(12 12.8) scale(0.19)">
-        <path
-          vectorEffect="non-scaling-stroke"
-          strokeWidth={1.7}
-          strokeLinejoin="round"
-          d="M-38 -25 C-41 -37 -31 -43 -19 -43 Q-2 -45 14 -43 L38 -19 C35 -3 42 17 38 28 Q36 42 22 42 Q0 44 -22 42 Q-39 42 -38 27 Q-34 0 -38 -25Z"
-        />
-        <path vectorEffect="non-scaling-stroke" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" d="M14 -36Q13 -23 15 -19L32 -19Z" />
-        <rect x="-8" y="-6" width="11" height="25" rx="5" fill="currentColor" stroke="none" />
-        <rect x="14" y="-6" width="11" height="25" rx="5" fill="currentColor" stroke="none" />
-      </g>
-      <path strokeWidth={1.6} strokeLinejoin="round" d="M8.2 5.2C8.4 3.2 10 2 12.2 2c1.9 0 3.4.9 3.9 2.7l.1.7" />
-      <path strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" d="M8.2 5.2h8M16 5l2.5.4c.5.1.5.8 0 .9l-2.7.4" />
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M8.8 4 3.5 6.4l1.3 3.9 2.4-.7V20h9.6V9.6l2.4.7 1.3-3.9L15.2 4a3.2 3.2 0 0 1-6.4 0Z" />
     </svg>
   )
 }
@@ -1411,7 +1399,7 @@ function BropLogo() {
       }}
     >
       <span aria-hidden>br</span>
-      <BropMark className="mx-[0.015em] h-[0.68em] w-[0.615em] shrink-0 translate-y-[0.015em]" />
+      <BropMark className="mx-[0.015em] h-[0.86em] w-[0.78em] shrink-0 translate-y-[0.07em]" />
       <span aria-hidden>p</span>
     </h1>
   )
