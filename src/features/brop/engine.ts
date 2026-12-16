@@ -13,7 +13,7 @@
  * pueden alterar las cajas de colisión ni la puntuación.
  */
 
-export const PHYSICS_VERSION = 6
+export const PHYSICS_VERSION = 8
 
 /** Coordenadas del prototipo visual aprobado (720 × 290). */
 export const WORLD = { w: 720, h: 290, groundY: 248, playerX: 112 }
@@ -35,6 +35,8 @@ export const PLANE_GLIDE = 55
 /** Desde estas puntuaciones empiezan los obstáculos espaciales (Space y Beyond). */
 export const SPACE_FROM = 80_000
 export const BEYOND_FROM = 100_000
+/** Desde el mundo Cielo el papel arrugado se mueve solo y las formaciones empiezan a salir. */
+export const SKY_FROM = 20_000
 
 /** Caja de colisión real del personaje (independiente del dibujo). */
 export const PLAYER = { w: 34, h: 44, duckW: 48, duckH: 22 }
@@ -50,15 +52,22 @@ export const PLAYER = { w: 34, h: 44, duckW: 48, duckH: 22 }
  * El paso fijo de 1/120 s mantiene el resultado independiente del framerate.
  */
 export const PHYS = {
-  gravity: 2200,
-  jumpV: -780,
+  /**
+   * Salto más seco, como el del dinosaurio de Chrome/Batman: menos tiempo en
+   * el aire y un arco más cerrado (aprox. 116 de alto y 0,57 s en total), pero
+   * todavía suficiente para subir a las plataformas (91).
+   */
+  gravity: 2900,
+  jumpV: -820,
   baseSpeed: 360,
   maxSpeed: 780,
   accel: 3.6,
   /** Puntos por píxel recorrido (coeficiente original de Chrome). */
   scoreRate: 0.025,
-  /** Caída rápida al agacharse en el aire. */
-  fastFall: 2.4,
+  /** Multiplicador de gravedad al agacharse en el aire (caída rápida). */
+  fastFall: 3,
+  /** Velocidad vertical inmediata al agacharse en el aire. */
+  dropV: 260,
   /** Tope de seguridad: ninguna partida válida dura más que esto. */
   maxSeconds: 30 * 60,
 }
@@ -67,7 +76,7 @@ export const PHYS = {
  * Plataformas y Brods coleccionables.
  *
  * La altura (91) queda por debajo de la altura máxima del salto normal
- * (≈138 unidades), así que se alcanza sin doble salto. La frecuencia es baja
+ * (≈116 unidades), así que se alcanza sin doble salto. La frecuencia es baja
  * a propósito: la economía principal sigue siendo la puntuación.
  */
 export const PLATFORM = {
@@ -163,6 +172,9 @@ export type SimState = {
   /** Distancia a la que aparece la próxima plataforma. */
   nextPlatformAt: number
   rng: number
+  /** Último obstáculo generado y la acción que exigió (para alternar y no repetir). */
+  lastKind: ObstacleKind | null
+  lastAction: 'jump' | 'duck' | null
 }
 
 export const BROP_REWARD = { first: 5000, firstAmount: 10, step: 10000, stepAmount: 50 }
@@ -221,6 +233,8 @@ export function createState(seed: number): SimState {
     nextSpawnAt: 420,
     nextPlatformAt: PLATFORM.firstAt,
     rng: (Math.floor(seed) >>> 0) || 1,
+    lastKind: null,
+    lastAction: null,
   }
 }
 
@@ -277,7 +291,7 @@ export const OBSTACLE_ACTION: Record<ObstacleKind, 'jump' | 'duck'> = {
   ufo: 'duck',
 }
 
-/** Velocidad relativa de cada obstáculo espacial respecto a la del mundo. */
+/** Velocidad relativa de cada obstáculo móvil respecto a la del mundo. */
 const SPACE_MULT = { paper: 1.3, rocket: 1.55, meteor: 1.4, satellite: 1.2, ufo: 1.35 } as const
 
 /** Margen de reacción mínimo entre dos obstáculos consecutivos, en segundos. */
@@ -301,32 +315,92 @@ export function obstacleWindow(
   return [(o.x - (WORLD.playerX + PLAYER.w)) / v, (o.x + o.w - WORLD.playerX) / v]
 }
 
-/** `true` si existe tiempo para reaccionar entre el candidato y todo lo que ya viene. */
-function hasRoom(s: SimState, cand: { kind: ObstacleKind; vmul?: number; x: number; w: number }): boolean {
-  const [a0, a1] = obstacleWindow(s, cand)
+/** Altura máxima del salto normal (sobre el suelo). */
+export function jumpApex(): number {
+  return (PHYS.jumpV * PHYS.jumpV) / (2 * PHYS.gravity)
+}
+
+/** Segundos que el personaje pasa por encima de `height` en un salto normal. */
+export function airTimeAbove(height: number): number {
+  const d = PHYS.jumpV * PHYS.jumpV - 2 * PHYS.gravity * height
+  return d <= 0 ? 0 : (2 * Math.sqrt(d)) / PHYS.gravity
+}
+
+/** Altura máxima (sobre el suelo) que alcanza un obstáculo, contando su oscilación. */
+export function obstacleTop(o: Obstacle): number {
+  return WORLD.groundY - (o.baseY ?? o.y) + (o.bobAmp ?? 0)
+}
+
+/** Altura (sobre el suelo) de su borde inferior en reposo. */
+export function obstacleBottom(o: Obstacle): number {
+  return WORLD.groundY - (o.baseY ?? o.y) - o.h
+}
+
+/**
+ * `true` si hay tiempo para reaccionar entre el grupo candidato y todo lo que ya
+ * viene. Un grupo cuenta como una sola cosa: de su primer borde al último.
+ */
+function hasRoom(s: SimState, members: Obstacle[]): boolean {
+  let a0 = Infinity
+  let a1 = -Infinity
+  let jump = false
+  for (const m of members) {
+    const [m0, m1] = obstacleWindow(s, m)
+    a0 = Math.min(a0, m0)
+    a1 = Math.max(a1, m1)
+    if (OBSTACLE_ACTION[m.kind] === 'jump') jump = true
+  }
   for (const o of s.obstacles) {
     const [b0, b1] = obstacleWindow(s, o)
-    const need =
-      OBSTACLE_ACTION[o.kind] === 'jump' || OBSTACLE_ACTION[cand.kind] === 'jump' ? REACT_GAP.afterJump : REACT_GAP.duck
+    const need = jump || OBSTACLE_ACTION[o.kind] === 'jump' ? REACT_GAP.afterJump : REACT_GAP.duck
     if (!(a0 >= b1 + need || b0 >= a1 + need)) return false
   }
   return true
 }
 
-function spawn(s: SimState) {
-  // 0 = mundos terrestres · 1 = Espacio · 2 = Beyond (mezcla todo).
-  const zone = s.score >= BEYOND_FROM ? 2 : s.score >= SPACE_FROM ? 1 : 0
-  const r = nextRandom(s)
-  let kind: ObstacleKind
-  if (zone === 0) kind = r < 0.42 ? 'paper' : r < 0.76 ? 'books' : 'plane'
-  else if (zone === 1) kind = r < 0.34 ? 'paper' : r < 0.54 ? 'rocket' : r < 0.74 ? 'meteor' : r < 0.87 ? 'satellite' : 'ufo'
-  else
-    kind =
-      r < 0.16 ? 'paper' : r < 0.26 ? 'books' : r < 0.34 ? 'plane' : r < 0.5 ? 'rocket' : r < 0.66 ? 'meteor' : r < 0.83 ? 'satellite' : 'ufo'
+type Tier = 0 | 1 | 2 | 3
 
+/** 0 = Cuaderno · 1 = Cielo a Noche · 2 = Space · 3 = Beyond. */
+function tierFor(score: number): Tier {
+  return score >= BEYOND_FROM ? 3 : score >= SPACE_FROM ? 2 : score >= SKY_FROM ? 1 : 0
+}
+
+/** Qué obstáculos salen en cada tramo y con qué frecuencia base. */
+const KIND_WEIGHTS: Record<1 | 2 | 3, [ObstacleKind, number][]> = {
+  1: [['paper', 0.36], ['books', 0.34], ['plane', 0.3]],
+  2: [['paper', 0.22], ['books', 0.14], ['rocket', 0.18], ['meteor', 0.18], ['satellite', 0.15], ['ufo', 0.13]],
+  3: [['paper', 0.14], ['books', 0.1], ['plane', 0.1], ['rocket', 0.16], ['meteor', 0.16], ['satellite', 0.17], ['ufo', 0.17]],
+}
+
+/** Probabilidad de que un obstáculo salga dentro de una formación. */
+const FORMATION_CHANCE: Record<1 | 2 | 3, { pair: number; stack: number; wall: number }> = {
+  1: { pair: 0.14, stack: 0, wall: 0 },
+  2: { pair: 0.14, stack: 0.14, wall: 0.14 },
+  3: { pair: 0.12, stack: 0.16, wall: 0.16 },
+}
+
+/** Elige el siguiente obstáculo evitando repetir y alternando saltar con agacharse. */
+function pickKind(s: SimState, tier: 1 | 2 | 3): ObstacleKind {
+  const table = KIND_WEIGHTS[tier]
+  const weights = table.map(([kind, p]) => {
+    let w = p
+    if (kind === s.lastKind) w *= 0.2
+    if (s.lastAction && OBSTACLE_ACTION[kind] !== s.lastAction) w *= 1.6
+    return w
+  })
+  let roll = nextRandom(s) * weights.reduce((a, b) => a + b, 0)
+  for (let i = 0; i < table.length; i++) {
+    roll -= weights[i]
+    if (roll <= 0) return table[i][0]
+  }
+  return table[table.length - 1][0]
+}
+
+/** Crea un obstáculo del tipo pedido, sin id, listo para entrar por la derecha. */
+function buildOne(s: SimState, kind: ObstacleKind): Obstacle {
   let w: number
   let h: number
-  let y: number
+  let bottom: number
   let variant = 0
   let layers = 1
   let vmul: number | undefined
@@ -336,19 +410,146 @@ function spawn(s: SimState) {
     // Proporción real del SVG aprobado: 160 × 140.
     w = 50 + nextRandom(s) * 14
     h = w * (140 / 160)
-    y = WORLD.groundY - h
+    bottom = 0
     variant = Math.floor(nextRandom(s) * 3)
-    if (zone > 0) vmul = SPACE_MULT.paper
+    vmul = SPACE_MULT.paper
   } else if (kind === 'books') {
     layers = 2 + Math.floor(nextRandom(s) * 2)
     // Cada cuaderno conserva la proporción del SVG base (165 × 45).
     w = 70 + nextRandom(s) * 14
-    const bookH = w * (45 / 165)
-    h = bookH + (layers - 1) * 15
-    y = WORLD.groundY - h
+    h = w * (45 / 165) + (layers - 1) * 15
+    bottom = 0
     variant = Math.floor(nextRandom(s) * 2)
   } else if (kind === 'plane') {
     // Avión C: 210 × 130. Vuela bajo para obligar a agacharse.
+    w = 92 + nextRandom(s) * 16
+    h = w * (130 / 210)
+    bottom = 16 + nextRandom(s) * 8
+    variant = Math.floor(nextRandom(s) * 2)
+  } else if (kind === 'rocket') {
+    // Se esquiva agachándose: su borde inferior queda entre la altura del
+    // personaje agachado (22) y la del erguido (44).
+    w = 86
+    h = 38
+    bottom = 28 + nextRandom(s) * 6
+    vmul = SPACE_MULT.rocket
+  } else if (kind === 'meteor') {
+    // Obstáculo bajo que se salta; flota unas unidades arriba y abajo.
+    w = 48
+    h = 46
+    bottom = 10 + nextRandom(s) * 3
+    vmul = SPACE_MULT.meteor
+    bobAmp = 5
+    bobFreq = 0.9
+  } else if (kind === 'satellite') {
+    w = 108
+    h = 40
+    bottom = 28 + nextRandom(s) * 4
+    vmul = SPACE_MULT.satellite
+    bobAmp = 4
+    bobFreq = 0.8
+  } else {
+    // OVNI: la oscilación (±5) nunca deja su borde inferior bajo 25, por encima
+    // del personaje agachado.
+    w = 92
+    h = 34
+    bottom = 30 + nextRandom(s) * 4
+    vmul = SPACE_MULT.ufo
+    bobAmp = 5
+    bobFreq = 1.7
+  }
+  const y = WORLD.groundY - bottom - h
+  return {
+    id: 0,
+    kind,
+    x: SPAWN_X,
+    y,
+    w,
+    h,
+    variant,
+    layers,
+    vmul,
+    phase: nextRandom(s) * Math.PI * 2,
+    baseY: y,
+    bobAmp,
+    bobFreq,
+  }
+}
+
+/**
+ * Convierte un obstáculo en una formación cuando se puede pasar de verdad:
+ *  - pareja: dos del mismo tipo juntos, un solo salto limpia los dos;
+ *  - torre: uno bajo y otro muy arriba, no se puede saltar, hay que agacharse;
+ *  - muro: uno en el suelo y otro encima, exige el salto más alto.
+ * Cada comprobación usa el tiempo real que dura el salto a la velocidad actual.
+ */
+function formation(s: SimState, tier: 1 | 2 | 3, kind: ObstacleKind): { members: Obstacle[]; action: 'jump' | 'duck' } {
+  const primary = buildOne(s, kind)
+  const chance = FORMATION_CHANCE[tier]
+  const roll = nextRandom(s)
+  const v = Math.max(1, obstacleSpeed(s, primary))
+  const platformsClose = s.platforms.some((p) => p.x + p.w > WORLD.playerX - 60 && p.x < SPAWN_X + 400)
+  const jumpKind = OBSTACLE_ACTION[kind] === 'jump'
+  const members = [primary]
+
+  if (jumpKind && roll < chance.pair) {
+    const second = buildOne(s, kind)
+    const top = Math.max(obstacleTop(primary), obstacleTop(second))
+    const room = (airTimeAbove(top) - 0.16) * v - PLAYER.w - primary.w - second.w
+    if (room >= 24) {
+      second.x = SPAWN_X + primary.w + Math.min(24 + nextRandom(s) * 60, room)
+      members.push(second)
+    }
+    return { members, action: 'jump' }
+  }
+
+  if (jumpKind && (kind === 'paper' || kind === 'books') && tier >= 2 && !platformsClose && roll < chance.pair + chance.wall) {
+    const air: ObstacleKind[] = ['rocket', 'satellite', 'ufo']
+    const up = buildOne(s, air[Math.floor(nextRandom(s) * air.length)])
+    // Van pegados: el de arriba comparte la velocidad del de abajo.
+    up.vmul = primary.vmul
+    const y = primary.y - (6 + (up.bobAmp ?? 0)) - up.h
+    up.y = y
+    up.baseY = y
+    up.x = SPAWN_X + (primary.w - up.w) / 2
+    const window = (Math.max(primary.w, up.w) + PLAYER.w) / v
+    const top = obstacleTop(up)
+    if (top <= jumpApex() - 14 && airTimeAbove(top) >= window + 0.16) members.push(up)
+    return { members, action: 'jump' }
+  }
+
+  if (!jumpKind && kind !== 'plane' && tier >= 2 && !platformsClose && roll < chance.stack) {
+    const up = buildOne(s, kind)
+    const bottom = 100 + nextRandom(s) * 4
+    up.y = WORLD.groundY - bottom - up.h
+    up.baseY = up.y
+    up.x = SPAWN_X + (nextRandom(s) - 0.5) * 30
+    members.push(up)
+  }
+  return { members, action: OBSTACLE_ACTION[kind] }
+}
+
+/** Mundo Cuaderno: la secuencia original, sin cambios. */
+function spawnClassic(s: SimState) {
+  const r = nextRandom(s)
+  const kind: ObstacleKind = r < 0.42 ? 'paper' : r < 0.76 ? 'books' : 'plane'
+  let w: number
+  let h: number
+  let y: number
+  let variant = 0
+  let layers = 1
+  if (kind === 'paper') {
+    w = 50 + nextRandom(s) * 14
+    h = w * (140 / 160)
+    y = WORLD.groundY - h
+    variant = Math.floor(nextRandom(s) * 3)
+  } else if (kind === 'books') {
+    layers = 2 + Math.floor(nextRandom(s) * 2)
+    w = 70 + nextRandom(s) * 14
+    h = w * (45 / 165) + (layers - 1) * 15
+    y = WORLD.groundY - h
+    variant = Math.floor(nextRandom(s) * 2)
+  } else {
     w = 92 + nextRandom(s) * 16
     h = w * (130 / 210)
     const bottom = 16 + nextRandom(s) * 8
@@ -360,65 +561,40 @@ function spawn(s: SimState) {
       s.nextSpawnAt = s.distance + 240
       return
     }
-  } else if (kind === 'rocket') {
-    // Se esquiva agachándose: su borde inferior queda entre la altura del
-    // personaje agachado (22) y la del erguido (44).
-    w = 86
-    h = 38
-    y = WORLD.groundY - (28 + nextRandom(s) * 6) - h
-    vmul = SPACE_MULT.rocket
-  } else if (kind === 'meteor') {
-    // Obstáculo bajo que se salta; flota unas unidades arriba y abajo.
-    w = 48
-    h = 46
-    y = WORLD.groundY - (10 + nextRandom(s) * 3) - h
-    vmul = SPACE_MULT.meteor
-    bobAmp = 5
-    bobFreq = 0.9
-  } else if (kind === 'satellite') {
-    w = 108
-    h = 40
-    y = WORLD.groundY - (28 + nextRandom(s) * 4) - h
-    vmul = SPACE_MULT.satellite
-    bobAmp = 4
-    bobFreq = 0.8
-  } else {
-    // OVNI: la oscilación (±5) nunca deja su borde inferior bajo 25, por encima
-    // del personaje agachado.
-    w = 92
-    h = 34
-    y = WORLD.groundY - (30 + nextRandom(s) * 4) - h
-    vmul = SPACE_MULT.ufo
-    bobAmp = 5
-    bobFreq = 1.7
   }
-  // La fase solo se sortea en el espacio: la secuencia terrestre no cambia.
-  const phase = zone > 0 ? nextRandom(s) * Math.PI * 2 : 0
-  const cand: Obstacle = {
-    id: s.nextId,
-    kind,
-    x: SPAWN_X,
-    y,
-    w,
-    h,
-    variant,
-    layers,
-    vmul,
-    phase,
-    baseY: y,
-    bobAmp,
-    bobFreq,
+  s.obstacles.push({ id: s.nextId++, kind, x: SPAWN_X, y, w, h, variant, layers, phase: 0, baseY: y, bobAmp: 0, bobFreq: 0 })
+  // Separación en segundos, no en píxeles: la dificultad se mantiene al subir la velocidad.
+  const gap = s.speed * (0.72 + nextRandom(s) * 0.5)
+  s.nextSpawnAt = s.distance + Math.max(220, gap)
+}
+
+function spawn(s: SimState) {
+  const tier = tierFor(s.score)
+  if (tier === 0) {
+    spawnClassic(s)
+    return
+  }
+  const kind = pickKind(s, tier)
+  const { members, action } = formation(s, tier, kind)
+  const lead = members[0]
+  if (kind === 'plane' && s.platforms.some((p) => SPAWN_X < p.x + p.w + 140 && SPAWN_X + lead.w > p.x - 140)) {
+    s.nextSpawnAt = s.distance + 240
+    return
   }
   // Con velocidades propias distintas, un obstáculo rápido alcanzaría a uno lento:
   // si no hay tiempo de reaccionar entre ambos, se espera un poco más.
-  if (zone > 0 && !hasRoom(s, cand)) {
+  if (!hasRoom(s, members)) {
     s.nextSpawnAt = s.distance + 140
     return
   }
-  s.nextId++
-  s.obstacles.push(cand)
-  // Separación en segundos, no en píxeles: la dificultad se mantiene al subir la velocidad.
-  const gap = s.speed * (0.72 + nextRandom(s) * 0.5)
+  for (const m of members) {
+    m.id = s.nextId++
+    s.obstacles.push(m)
+  }
+  s.lastKind = kind
+  s.lastAction = action
+  // Separación en segundos, no en píxeles; las formaciones piden un respiro extra.
+  const gap = s.speed * (0.72 + nextRandom(s) * 0.5 + (members.length > 1 ? 0.4 : 0))
   s.nextSpawnAt = s.distance + Math.max(220, gap)
 }
 
@@ -429,7 +605,10 @@ function spawnPlatform(s: SimState) {
   // el cruce sería permanente.
   if (
     s.obstacles.some(
-      (o) => o.kind === 'plane' && spawnX < o.x + o.w + 140 && spawnX + PLATFORM.width > o.x - 140,
+      (o) =>
+        (o.kind === 'plane' || obstacleBottom(o) >= 90) &&
+        spawnX < o.x + o.w + 140 &&
+        spawnX + PLATFORM.width > o.x - 140,
     )
   ) {
     s.nextPlatformAt = s.distance + 700
@@ -469,6 +648,10 @@ export function jump(s: SimState) {
 
 export function setDuck(s: SimState, on: boolean) {
   if (s.dead) return
+  // Agacharse en el aire corta el salto de inmediato (como el "speed drop"
+  // de Chrome/Batman): la velocidad pasa a ser hacia abajo y la gravedad se
+  // multiplica, en vez de esperar a que termine la parábola.
+  if (on && !s.ducking && !s.grounded && s.vy < PHYS.dropV) s.vy = PHYS.dropV
   s.ducking = on
 }
 

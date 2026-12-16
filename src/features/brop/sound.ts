@@ -20,25 +20,36 @@ export function unlockAudio(): void {
   }
 }
 
-/** Dos notas suaves y ascendentes: aviso de cada 1.000 puntos. */
+/**
+ * Aviso enérgico de cada 100 puntos, inspirado en el sonido "reached" del
+ * dinosaurio de Chrome: dos notas rápidas y brillantes (tipo campanita), sin
+ * cola larga para que no se pise con el siguiente.
+ */
 export function playChime(): void {
   if (!ctx || ctx.state !== 'running') return
   const t0 = ctx.currentTime
-  const notes: [number, number][] = [
-    [784, 0],
-    [1175, 0.09],
+  const notes: [number, number, number][] = [
+    // [frecuencia, retardo, duración]
+    [988, 0, 0.07],
+    [1319, 0.065, 0.12],
   ]
-  for (const [freq, delay] of notes) {
-    const osc = ctx.createOscillator()
-    const gain = ctx.createGain()
-    osc.type = 'sine'
-    osc.frequency.value = freq
+  for (const [freq, delay, dur] of notes) {
     const start = t0 + delay
-    gain.gain.setValueAtTime(0.0001, start)
-    gain.gain.exponentialRampToValueAtTime(0.14, start + 0.015)
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.22)
-    osc.connect(gain).connect(ctx.destination)
-    osc.start(start)
-    osc.stop(start + 0.24)
+    // Cuadrada suave para el "punch" + triángulo una octava arriba para el brillo.
+    for (const [type, mult, vol] of [
+      ['square', 1, 0.055],
+      ['triangle', 2, 0.05],
+    ] as const) {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = type
+      osc.frequency.setValueAtTime(freq * mult, start)
+      gain.gain.setValueAtTime(0.0001, start)
+      gain.gain.exponentialRampToValueAtTime(vol, start + 0.008)
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + dur)
+      osc.connect(gain).connect(ctx.destination)
+      osc.start(start)
+      osc.stop(start + dur + 0.02)
+    }
   }
 }

@@ -185,6 +185,10 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   const brodIconRef = useRef<HTMLSpanElement>(null)
   const pulseAtRef = useRef(-1e9)
   const [thousand, setThousand] = useState<{ id: number; value: number } | null>(null)
+  /** Contador para destellar el marcador cada 100 puntos (como Chrome Dino). */
+  const [scoreFlash, setScoreFlash] = useState(0)
+  /** Récord que había al empezar la partida (el "score anterior"). */
+  const [prevBest, setPrevBest] = useState(0)
   const [soundOn, setSoundOn] = useState<boolean>(() => {
     try {
       return localStorage.getItem('brop.sound') !== '0'
@@ -195,6 +199,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   const soundRef = useRef(soundOn)
   const beyondT0Ref = useRef<number | null>(null)
   const lastThousandRef = useRef(0)
+  const lastCentRef = useRef(0)
   const thousandTimer = useRef<number | null>(null)
   const [reduced, setReduced] = useState<boolean>(() => {
     try {
@@ -625,14 +630,22 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
         hudAt = now
         const sc = Math.floor(s.score)
         setLiveScore(sc)
-        // Cada 1.000 puntos: aviso en pantalla y un sonido corto.
-        const k = Math.floor(sc / 1000)
-        if (k > lastThousandRef.current) {
-          lastThousandRef.current = k
-          if (thousandTimer.current) window.clearTimeout(thousandTimer.current)
-          setThousand({ id: now, value: k * 1000 })
-          thousandTimer.current = window.setTimeout(() => setThousand(null), 1300)
+        // Cada 100 puntos (como el dinosaurio de Chrome): sonido enérgico y
+        // destello del marcador. Cada 1.000 además sale el aviso grande.
+        const cent = Math.floor(sc / 100)
+        if (cent > lastCentRef.current) {
+          lastCentRef.current = cent
+          setScoreFlash(cent)
           if (soundRef.current) playChime()
+          if (cent % 10 === 0) {
+            const k = cent / 10
+            if (k > lastThousandRef.current) {
+              lastThousandRef.current = k
+              if (thousandTimer.current) window.clearTimeout(thousandTimer.current)
+              setThousand({ id: now, value: k * 1000 })
+              thousandTimer.current = window.setTimeout(() => setThousand(null), 1300)
+            }
+          }
         }
         // Tono del HUD según el fondo del momento (Beyond alterna claro/oscuro).
         const forced = debugRef.current.world
@@ -696,6 +709,9 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       liveRewardRef.current = 0
       debugUsedRef.current = debugRef.current.ghost
       lastThousandRef.current = 0
+      lastCentRef.current = 0
+      setScoreFlash(0)
+      setPrevBest(Math.max(recordRef.current, st?.best ?? 0))
       setThousand(null)
       // El cuaderno es el primer mundo; deja listo también el siguiente.
       preloadWorldArt('notebook', 'sky')
@@ -830,10 +846,10 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       return
     }
     const dy = y - sw.y
-    if (dy < -24) {
+    if (dy < -20) {
       swipeRef.current = null
       doJump()
-    } else if (dy > 24) {
+    } else if (dy > 18) {
       sw.ducking = true
       sw.duckY = y
       doDuck(true)
@@ -966,10 +982,16 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
             className="pointer-events-none absolute left-[max(3.75rem,calc(env(safe-area-inset-left)+3.5rem))] top-[max(1rem,env(safe-area-inset-top))] z-20"
             style={{ textShadow: darkStage ? '0 1px 7px rgba(0,0,0,0.6)' : '0 0 9px rgba(255,255,255,0.85)' }}
           >
-            <div className={`text-[clamp(22px,8.5cqh,38px)] font-bold leading-none tabular-nums ${darkStage ? 'text-white' : 'text-ink'}`}>
+            <motion.div
+              key={scoreFlash}
+              initial={{ opacity: 0.45, scale: 0.97 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.22, ease: 'easeOut' }}
+              className={`origin-left text-[clamp(22px,8.5cqh,38px)] font-bold leading-none tabular-nums ${darkStage ? 'text-white' : 'text-ink'}`}
+            >
               {String(liveScore).padStart(5, '0')}
-            </div>
-            <div className={`mt-1 text-[11px] font-medium tabular-nums ${darkStage ? 'text-white/55' : 'text-ink/45'}`}>récord {best}</div>
+            </motion.div>
+            <div className={`mt-1 text-[11px] font-medium tabular-nums ${darkStage ? 'text-white/55' : 'text-ink/45'}`}>récord anterior {best}</div>
           </div>
 
           <AnimatePresence>
@@ -1035,7 +1057,9 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
             >
               <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-ink/40">partida terminada</p>
               <p className="mt-2 text-[clamp(36px,13cqh,54px)] font-bold leading-none tabular-nums text-ink">{result.score}</p>
-              <p className="mt-1 text-[12px] font-medium tabular-nums text-ink/45">récord personal {result.best}</p>
+              <p className="mt-1 text-[12px] font-medium tabular-nums text-ink/45">
+                {result.score > prevBest ? `¡nuevo récord! · anterior ${prevBest}` : `récord anterior ${prevBest}`}
+              </p>
               <div className="mt-5 flex items-center gap-2 text-ink">
                 <BrodIcon className="h-6 w-6" />
                 <span className="text-[24px] font-bold tabular-nums">+{result.reward} Brods</span>
