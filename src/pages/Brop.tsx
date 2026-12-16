@@ -38,7 +38,7 @@ import {
   type WorldId,
 } from '../features/brop/worlds'
 import { preloadWorldArt } from '../features/brop/background'
-import { playChime, playCollect, unlockAudio } from '../features/brop/sound'
+import { playBrodCollectSound, playChime, playJumpSound, unlockAudio } from '../features/brop/sound'
 import { createDemoState, demoControl } from '../features/brop/demo'
 import { Avatar } from '../features/social/ui'
 import {
@@ -201,10 +201,8 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   const lastThousandRef = useRef(0)
   const lastCentRef = useRef(0)
   const thousandTimer = useRef<number | null>(null)
-  /** Último Brod recogido (id visual) y combo, para el sonido de recogida. */
+  /** Último Brod recogido (id visual), para disparar un sonido por cada uno. */
   const collectIdRef = useRef(0)
-  const collectStepRef = useRef(0)
-  const collectAtRef = useRef(-1e9)
   const [reduced, setReduced] = useState<boolean>(() => {
     try {
       const user = localStorage.getItem('brop.reduced') === '1'
@@ -408,17 +406,20 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
         setBrodExtra((n) => n + arrived)
       }
     }
-    // Sonido al recoger cada Brod (se dispara con el "pop" visual, no al llegar
-    // al contador). Varios seguidos suben de tono como un pequeño combo.
+    // Digital Pulse (H) al recoger cada Brod, en el mismo instante del "pop"
+    // visual. Si caen varios juntos, cada uno reproduce su propio pulso.
     if (phaseRef.current === 'playing') {
       let newest = 0
-      for (const e of visRef.current.effects) if (e.id > collectIdRef.current && e.id > newest) newest = e.id
-      if (newest > collectIdRef.current) {
+      let fresh = 0
+      for (const e of visRef.current.effects) {
+        if (e.id > collectIdRef.current) {
+          fresh++
+          if (e.id > newest) newest = e.id
+        }
+      }
+      if (fresh > 0) {
         collectIdRef.current = newest
-        const nowMs = performance.now()
-        collectStepRef.current = nowMs - collectAtRef.current < 900 ? Math.min(5, collectStepRef.current + 1) : 0
-        collectAtRef.current = nowMs
-        if (soundRef.current) playCollect(collectStepRef.current)
+        if (soundRef.current) for (let i = 0; i < fresh; i++) playBrodCollectSound()
       }
     }
     // Pulso del contador: 280 ms, hasta 118 %, sin acumular escalas.
@@ -620,6 +621,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
           } else if (s.grounded) {
             pendingJumpAtRef.current = null
             jump(s)
+            if (soundRef.current) playJumpSound()
             visRef.current.jumpStarted = s.t
             inputsRef.current.push({ t: s.t, type: 'jump' })
             setShowControls(false)
@@ -728,8 +730,6 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       lastThousandRef.current = 0
       lastCentRef.current = 0
       collectIdRef.current = 0
-      collectStepRef.current = 0
-      collectAtRef.current = -1e9
       setScoreFlash(0)
       setPrevBest(Math.max(recordRef.current, st?.best ?? 0))
       setThousand(null)
@@ -775,6 +775,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     }
     pendingJumpAtRef.current = null
     jump(s)
+    if (soundRef.current) playJumpSound()
     visRef.current.jumpStarted = s.t
     inputsRef.current.push({ t: s.t, type: 'jump' })
     setShowControls(false)

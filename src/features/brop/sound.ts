@@ -6,6 +6,8 @@
 type AudioCtor = typeof AudioContext
 
 let ctx: AudioContext | null = null
+/** Bus de salida único: todos los efectos nuevos pasan por aquí. */
+let master: GainNode | null = null
 
 /** Crea o reanuda el audio. Hay que llamarlo desde un gesto del usuario (jugar). */
 export function unlockAudio(): void {
@@ -14,10 +16,96 @@ export function unlockAudio(): void {
       window.AudioContext ?? (window as unknown as { webkitAudioContext?: AudioCtor }).webkitAudioContext
     if (!AC) return
     if (!ctx) ctx = new AC()
+    if (!master) {
+      master = ctx.createGain()
+      master.gain.value = 1
+      master.connect(ctx.destination)
+    }
     if (ctx.state === 'suspended') void ctx.resume()
   } catch {
     ctx = null
+    master = null
   }
+}
+
+/**
+ * Nota corta con barrido de frecuencia y envolvente suave.
+ * Fiel a Brop Sound Design Study 01 (Soft Tick / Digital Pulse).
+ */
+function tone(
+  t: number,
+  f1: number,
+  f2: number,
+  duration: number,
+  amplitude: number,
+  type: OscillatorType = 'sine',
+): void {
+  if (!ctx || !master) return
+  const oscillator = ctx.createOscillator()
+  const gain = ctx.createGain()
+
+  oscillator.type = type
+  oscillator.frequency.setValueAtTime(f1, t)
+  oscillator.frequency.exponentialRampToValueAtTime(f2, t + duration)
+
+  gain.gain.setValueAtTime(0.0001, t)
+  gain.gain.exponentialRampToValueAtTime(amplitude, t + 0.006)
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + duration)
+
+  oscillator.connect(gain)
+  gain.connect(master)
+
+  oscillator.start(t)
+  oscillator.stop(t + duration + 0.01)
+}
+
+/** Golpe de ruido filtrado, muy corto y con caída exponencial. */
+function noise(t: number, duration: number, amplitude: number, frequency: number): void {
+  if (!ctx || !master) return
+  const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * duration), ctx.sampleRate)
+  const data = buffer.getChannelData(0)
+
+  for (let i = 0; i < data.length; i++) {
+    data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 3)
+  }
+
+  const source = ctx.createBufferSource()
+  const filter = ctx.createBiquadFilter()
+  const gain = ctx.createGain()
+
+  source.buffer = buffer
+  filter.type = 'bandpass'
+  filter.frequency.value = frequency
+  filter.Q.value = 0.8
+  gain.gain.value = amplitude
+
+  source.connect(filter)
+  filter.connect(gain)
+  gain.connect(master)
+
+  source.start(t)
+}
+
+/**
+ * Salto · Soft Tick (F): toque suave, limpio, preciso y satisfactorio (≈55 ms).
+ * Solo se llama cuando el salto se ejecuta de verdad.
+ */
+export function playJumpSound(): void {
+  if (!ctx || !master) return
+  const t = ctx.currentTime
+  tone(t, 740, 680, 0.055, 0.11)
+  noise(t, 0.025, 0.025, 1800)
+}
+
+/**
+ * Recoger Brod · Digital Pulse (H): dos pulsos electrónicos cortos con sensación
+ * gomosa y satisfactoria (≈110 ms). Cada Brod dispara el suyo.
+ */
+export function playBrodCollectSound(): void {
+  if (!ctx || !master) return
+  const t = ctx.currentTime
+  tone(t, 510, 620, 0.055, 0.12)
+  tone(t + 0.045, 780, 750, 0.065, 0.065)
 }
 
 type NoteOpts = {
@@ -26,27 +114,18 @@ type NoteOpts = {
   dur: number
   vol: number
   type?: OscillatorType
-  /** Multiplicador de frecuencia al que llega en `glideMs` (para el "pop"). */
-  glideTo?: number
-  glideMs?: number
-  /** -1 izquierda · 0 centro · 1 derecha. */
   pan?: number
 }
 
-/** Una nota suave con ataque corto y caída exponencial (sin clics). */
-function note({ freq, at, dur, vol, type = 'sine', glideTo, glideMs = 40, pan = 0 }: NoteOpts): void {
+/** Nota suave usada por el aviso de cada 100 puntos (sin cambios de diseño). */
+function note({ freq, at, dur, vol, type = 'sine', pan = 0 }: NoteOpts): void {
   if (!ctx) return
   const osc = ctx.createOscillator()
   const gain = ctx.createGain()
   const panner = ctx.createStereoPanner?.()
   osc.type = type
   const start = ctx.currentTime + at
-  if (glideTo) {
-    osc.frequency.setValueAtTime(freq * glideTo, start)
-    osc.frequency.exponentialRampToValueAtTime(freq, start + glideMs / 1000)
-  } else {
-    osc.frequency.setValueAtTime(freq, start)
-  }
+  osc.frequency.setValueAtTime(freq, start)
   gain.gain.setValueAtTime(0.0001, start)
   gain.gain.exponentialRampToValueAtTime(vol, start + 0.01)
   gain.gain.exponentialRampToValueAtTime(0.0001, start + dur)
@@ -60,32 +139,9 @@ function note({ freq, at, dur, vol, type = 'sine', glideTo, glideMs = 40, pan = 
   osc.stop(start + dur + 0.03)
 }
 
-/** Escala pentatónica: cada Brod seguido sube un poquito (ASMR/combo). */
-const COLLECT_SCALE = [523.25, 587.33, 659.25, 783.99, 880, 1046.5]
-
 /**
- * Sonido de recoger un Brod: un "pop" cálido y redondo, tipo gota/campanita
- * suave, con un brillo muy tenue encima. Si recoges varios seguidos, la nota
- * sube por la escala pentatónica y se alterna levemente de lado.
- */
-export function playCollect(step = 0): void {
-  if (!ctx || ctx.state !== 'running') return
-  const i = Math.max(0, Math.min(COLLECT_SCALE.length - 1, Math.floor(step)))
-  const base = COLLECT_SCALE[i]
-  const pan = i % 2 === 0 ? -0.12 : 0.12
-  // Cuerpo cálido con mini subida de tono (el "plop" satisfactorio).
-  note({ freq: base, at: 0, dur: 0.3, vol: 0.085, glideTo: 0.9, glideMs: 45, pan })
-  // Armónico suave una octava arriba: da brillo sin raspar.
-  note({ freq: base * 2, at: 0.006, dur: 0.15, vol: 0.028, type: 'triangle', pan: -pan })
-  // Sub octava para el cuerpo/pegada.
-  note({ freq: base * 0.5, at: 0, dur: 0.22, vol: 0.035, pan: 0 })
-  // Chispa cortita (muy baja) al final.
-  note({ freq: base * 3, at: 0.03, dur: 0.1, vol: 0.012, pan })
-}
-
-/**
- * Aviso de cada 100 puntos: arpegio corto y cálido (C–E–G) con una cola suave,
- * pensado para premiar sin sonar agresivo ni cansar al repetirse.
+ * Aviso de cada 100 puntos: se mantiene EXACTAMENTE igual que antes.
+ * (Este sonido se revisará en una actualización posterior.)
  */
 export function playChime(): void {
   if (!ctx || ctx.state !== 'running') return
