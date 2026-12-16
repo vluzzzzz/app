@@ -39,7 +39,7 @@ import {
 } from '../features/brop/worlds'
 import { preloadWorldArt } from '../features/brop/background'
 import { playBrodCollectSound, playChime, playJumpSound, unlockAudio } from '../features/brop/sound'
-import { createDemoState, demoControl } from '../features/brop/demo'
+import { advanceDemo, createDemoState, demoControl, setDemoWorld } from '../features/brop/demo'
 import { Avatar } from '../features/social/ui'
 import {
   BrodIcon,
@@ -510,6 +510,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
           // Si alguna vez choca, la siguiente demo usa otra secuencia para no
           // repetir el mismo choque en bucle.
           demoStateRef.current = createDemoState(Math.floor(Math.random() * 2147483646) + 1)
+          setDemoWorld(demoStateRef.current, demoWorldRef.current)
           demoVisRef.current = emptyVisual()
           s = demoStateRef.current
           deadSince = 0
@@ -520,7 +521,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       } else {
         while (acc >= step && !s.dead) {
           demoControl(s)
-          advance(s, step)
+          advanceDemo(s, step)
           acc -= step
         }
       }
@@ -539,6 +540,9 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
         worldAt = 0
         worldIndex = (worldIndex + 1) % DEMO_WORLDS.length
         demoWorldRef.current = DEMO_WORLDS[worldIndex]
+        // Los obstáculos de la demo acompañan al mundo mostrado (en Espacio
+        // salen cohetes, papeles en movimiento, meteoritos, etc.).
+        setDemoWorld(demoStateRef.current, demoWorldRef.current)
         setHudDark(WORLDS[worldIndex].dark)
         // Deja listo el arte del siguiente mundo antes de que toque mostrarlo.
         preloadWorldArt(demoWorldRef.current, DEMO_WORLDS[(worldIndex + 1) % DEMO_WORLDS.length])

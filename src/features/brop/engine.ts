@@ -51,7 +51,20 @@ export const PLAYER = { w: 34, h: 44, duckW: 48, duckH: 22 }
  * Con esta curva, 10.000 puntos tardan ≈ 9 minutos de supervivencia continua.
  * El paso fijo de 1/120 s mantiene el resultado independiente del framerate.
  */
-export const PHYS = {
+export type Physics = {
+  gravity: number
+  jumpV: number
+  baseSpeed: number
+  maxSpeed: number
+  accel: number
+  scoreRate: number
+  fastFall: number
+  /** Velocidad vertical inmediata al agacharse en el aire (0 = sin impulso). */
+  dropV: number
+  maxSeconds: number
+}
+
+export const PHYS: Physics = {
   /**
    * Salto más seco, como el del dinosaurio de Chrome/Batman: menos tiempo en
    * el aire y un arco más cerrado (aprox. 116 de alto y 0,57 s en total), pero
@@ -636,22 +649,22 @@ function spawnPlatform(s: SimState) {
   s.nextPlatformAt = s.distance + gap
 }
 
-export function jump(s: SimState) {
+export function jump(s: SimState, phys: Physics = PHYS) {
   if (s.dead) return
   if (s.grounded) {
-    s.vy = PHYS.jumpV
+    s.vy = phys.jumpV
     s.grounded = false
     s.supportPlatform = null
     s.ducking = false
   }
 }
 
-export function setDuck(s: SimState, on: boolean) {
+export function setDuck(s: SimState, on: boolean, phys: Physics = PHYS) {
   if (s.dead) return
   // Agacharse en el aire corta el salto de inmediato (como el "speed drop"
   // de Chrome/Batman): la velocidad pasa a ser hacia abajo y la gravedad se
   // multiplica, en vez de esperar a que termine la parábola.
-  if (on && !s.ducking && !s.grounded && s.vy < PHYS.dropV) s.vy = PHYS.dropV
+  if (on && !s.ducking && !s.grounded && phys.dropV > 0 && s.vy < phys.dropV) s.vy = phys.dropV
   s.ducking = on
 }
 
@@ -660,19 +673,19 @@ export function setDuck(s: SimState, on: boolean) {
  * `ghost` desactiva solo la muerte por choque y es exclusivo del panel de
  * pruebas: una partida con fantasma nunca se envía al servidor.
  */
-export function advance(s: SimState, dt: number, ghost = false) {
+export function advance(s: SimState, dt: number, ghost = false, phys: Physics = PHYS) {
   if (s.dead) return
   s.t += dt
-  s.speed = Math.min(PHYS.maxSpeed, PHYS.baseSpeed + PHYS.accel * s.t)
+  s.speed = Math.min(phys.maxSpeed, phys.baseSpeed + phys.accel * s.t)
   const dx = s.speed * dt
   s.distance += dx
-  s.score += dx * PHYS.scoreRate
+  s.score += dx * phys.scoreRate
 
   // Física vertical. Guardamos la altura de los pies antes de integrar para
   // detectar el cruce descendente de la superficie de una plataforma.
   const prevBottom = WORLD.groundY - s.py
   if (!s.grounded) {
-    s.vy += PHYS.gravity * dt * (s.ducking ? PHYS.fastFall : 1)
+    s.vy += phys.gravity * dt * (s.ducking ? phys.fastFall : 1)
     s.py -= s.vy * dt
   }
 

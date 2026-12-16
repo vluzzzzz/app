@@ -3,6 +3,9 @@ import {
   OBSTACLE_ACTION,
   PHYS,
   PLAYER,
+  BEYOND_FROM,
+  SKY_FROM,
+  SPACE_FROM,
   createState,
   jump,
   obstacleBottom,
@@ -11,8 +14,25 @@ import {
   playerBox,
   setDuck,
   type Obstacle,
+  type Physics,
   type SimState,
 } from './engine'
+
+/**
+ * Física propia de la demo del menú: el arco de salto más suave de la versión
+ * anterior y una velocidad moderada, para que la animación de fondo se vea
+ * pausada. La partida real sigue usando `PHYS` (física v8) sin cambios.
+ */
+const DEMO_PHYS: Physics = {
+  ...PHYS,
+  gravity: 2200,
+  jumpV: -780,
+  fastFall: 2.4,
+  dropV: 0,
+  baseSpeed: 420,
+  maxSpeed: 470,
+  accel: 0.35,
+}
 
 /**
  * Piloto automático del menú. Usa el mismo motor que una partida real: mira el
@@ -23,7 +43,7 @@ export function createDemoState(seed = 20260314): SimState {
   const s = createState(seed)
   // Empieza en marcha para que el menú no arranque con el personaje quieto.
   s.t = 26
-  s.speed = Math.min(PHYS.maxSpeed, PHYS.baseSpeed + PHYS.accel * s.t)
+  s.speed = Math.min(DEMO_PHYS.maxSpeed, DEMO_PHYS.baseSpeed + DEMO_PHYS.accel * s.t)
   s.distance = 1400
   s.score = 35
   s.nextSpawnAt = s.distance + 420
@@ -31,15 +51,32 @@ export function createDemoState(seed = 20260314): SimState {
   return s
 }
 
+/**
+ * Ajusta la puntuación (solo del estado de demo) para que los obstáculos que
+ * aparecen correspondan al mundo que se está mostrando: Espacio trae cohetes,
+ * meteoritos, satélites, OVNIs y papeles en movimiento; Beyond mezcla todo.
+ */
+export function setDemoWorld(s: SimState, world: string): void {
+  if (world === 'notebook') s.score = 0
+  else if (world === 'space') s.score = SPACE_FROM
+  else if (world === 'beyond') s.score = BEYOND_FROM
+  else s.score = SKY_FROM
+}
+
+/** Un paso de simulación de la demo con su física suave. */
+export function advanceDemo(s: SimState, dt: number): void {
+  advance(s, dt, false, DEMO_PHYS)
+}
+
 /** Altura sobre el suelo de los pies durante un salto iniciado ahora. */
 function jumpPy(t: number): number {
-  return -PHYS.jumpV * t - 0.5 * PHYS.gravity * t * t
+  return -DEMO_PHYS.jumpV * t - 0.5 * DEMO_PHYS.gravity * t * t
 }
 
 /** Duración total de un salto normal. */
-const JUMP_TIME = (-2 * PHYS.jumpV) / PHYS.gravity
+const JUMP_TIME = (-2 * DEMO_PHYS.jumpV) / DEMO_PHYS.gravity
 /** Margen vertical para compensar la integración discreta de 120 Hz. */
-const CLEAR_MARGIN = 8
+const CLEAR_MARGIN = 16
 
 /** ¿Necesita agacharse ahora para pasar bajo un obstáculo bajo? */
 function duckNeeded(s: SimState): boolean {
@@ -75,6 +112,7 @@ function jumpClearance(o: Obstacle, obstacles: Obstacle[]): number {
 function jumpNowClears(s: SimState): { needed: boolean; ok: boolean } {
   let needed = false
   let ok = true
+  const base = s.py
   for (const o of s.obstacles) {
     if (OBSTACLE_ACTION[o.kind] !== 'jump') continue
     const [t0, t1] = obstacleWindow(s, o)
@@ -88,7 +126,7 @@ function jumpNowClears(s: SimState): { needed: boolean; ok: boolean } {
       continue
     }
     const a = Math.max(0, t0)
-    if (jumpPy(a) < clear || jumpPy(t1) < clear) ok = false
+    if (base + jumpPy(a) < clear || base + jumpPy(t1) < clear) ok = false
   }
   return { needed, ok }
 }
@@ -98,17 +136,17 @@ function basicControl(s: SimState): void {
   if (s.dead) return
 
   if (duckNeeded(s)) {
-    setDuck(s, true)
+    setDuck(s, true, DEMO_PHYS)
     return
   }
-  if (s.ducking) setDuck(s, false)
+  if (s.ducking) setDuck(s, false, DEMO_PHYS)
 
   // Sobre una plataforma se sigue caminando: el salto de salida lo decide el
   // piloto principal, que sí mira la zona de aterrizaje.
   if (s.grounded && s.supportPlatform != null) return
   if (s.grounded) {
     const j = jumpNowClears(s)
-    if (j.needed && j.ok) jump(s)
+    if (j.needed && j.ok) jump(s, DEMO_PHYS)
   }
 }
 
@@ -121,11 +159,11 @@ const STEP = 1 / 120
  */
 function survives(s: SimState, action: 'jump' | 'wait', horizon = 2.2): boolean {
   const c: SimState = JSON.parse(JSON.stringify(s))
-  if (action === 'jump') jump(c)
+  if (action === 'jump') jump(c, DEMO_PHYS)
   const steps = Math.ceil(horizon / STEP)
   for (let i = 0; i < steps && !c.dead; i++) {
     basicControl(c)
-    advance(c, STEP)
+    advance(c, STEP, false, DEMO_PHYS)
   }
   return !c.dead
 }
@@ -137,10 +175,10 @@ export function demoControl(s: SimState): void {
   const front = box.x + box.w
 
   if (duckNeeded(s)) {
-    setDuck(s, true)
+    setDuck(s, true, DEMO_PHYS)
     return
   }
-  if (s.ducking) setDuck(s, false)
+  if (s.ducking) setDuck(s, false, DEMO_PHYS)
 
   if (!s.grounded) return
 
@@ -153,12 +191,14 @@ export function demoControl(s: SimState): void {
     const edge = platform.x + platform.w - front
     if (edge <= s.speed * 0.12) {
       if (survives(s, 'jump')) {
-        jump(s)
+        jump(s, DEMO_PHYS)
         return
       }
       if (survives(s, 'wait')) return
-      // Sin salida limpia: saltar igual (mejor que caer de frente).
-      jump(s)
+      // Sin salida clara todavía: esperar al último instante sobre la
+      // plataforma, donde el salto sale más alto sobre lo que viene detrás.
+      if (edge > s.speed * 0.02) return
+      jump(s, DEMO_PHYS)
     }
     return
   }
@@ -167,7 +207,7 @@ export function demoControl(s: SimState): void {
   // libra todo el ancho del obstáculo.
   const j = jumpNowClears(s)
   if (j.needed) {
-    if (j.ok) jump(s)
+    if (j.ok) jump(s, DEMO_PHYS)
     return
   }
 
@@ -183,6 +223,6 @@ export function demoControl(s: SimState): void {
     const d = platformNear.x - front
     // Solo subir si toda la estancia en la plataforma y la bajada son seguras;
     // si hay un obstáculo esperando al final o debajo, se corre por el suelo.
-    if (d <= s.speed * 0.52 && d > -PLAYER.w && survives(s, 'jump', 2.6)) jump(s)
+    if (d <= s.speed * 0.52 && d > -PLAYER.w && survives(s, 'jump', 2.6)) jump(s, DEMO_PHYS)
   }
 }
