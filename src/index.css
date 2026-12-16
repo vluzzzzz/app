@@ -299,3 +299,22 @@ body {
   }
 }
 
+/* Brop en celular: la interfaz siempre se muestra en horizontal (formato
+   apaisado). Si el teléfono está vertical, se gira la interfaz 90° para que el
+   usuario voltee el equipo y encaje; al girarlo de verdad, el media query deja
+   de aplicar y se ve normal. */
+@media (orientation: portrait) and (max-width: 1023px) {
+  html.brop-landscape #root {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vh;
+    height: 100vw;
+    width: 100dvh;
+    height: 100dvw;
+    transform-origin: top left;
+    transform: translateX(100vw) rotate(90deg);
+    transform: translateX(100dvw) rotate(90deg);
+  }
+}
+

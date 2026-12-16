@@ -153,6 +153,14 @@ const JUMP_SCORES = [0, 5000, 19900, 39900, 59900, 79900, 90000, 100500]
 export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   const storeBrop = useSocial((s) => s.brop)
   const isDesktop = useIsDesktop()
+  // En celular la interfaz de Brop siempre va en formato horizontal: si el
+  // equipo está vertical, el CSS gira #root 90° (ver index.css) y el usuario
+  // voltea el teléfono para que calce.
+  useEffect(() => {
+    if (isDesktop) return
+    document.documentElement.classList.add('brop-landscape')
+    return () => document.documentElement.classList.remove('brop-landscape')
+  }, [isDesktop])
   const [server, setServer] = useState<BropStatus | null>(storeBrop)
   const [phase, setPhase] = useState<Phase>('menu')
   const [panel, setPanel] = useState<Panel>('none')
@@ -752,17 +760,27 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   // Gesto táctil: tocar o deslizar arriba salta; deslizar hacia abajo y
   // mantener el dedo apoyado agacha mientras siga presionado. Al soltar vuelve
   // a la normalidad (nada de temporizadores que lo levanten solos).
+  // Con el celular vertical la interfaz va girada 90°: el «abajo» visual
+  // equivale a mover el dedo en el eje X de la pantalla. Se normaliza la
+  // coordenada para que el gesto siga funcionando en ambos casos.
+  const uiY = (e: ReactPointerEvent) => {
+    const rotated =
+      !isDesktop &&
+      typeof window !== 'undefined' &&
+      !!window.matchMedia?.('(orientation: portrait)').matches
+    return rotated ? -e.clientX : e.clientY
+  }
   const swipeRef = useRef<{ y: number; id: number; ducking: boolean } | null>(null)
   const onPointerDown = (e: ReactPointerEvent) => {
     if (phaseRef.current !== 'playing') return
-    swipeRef.current = { y: e.clientY, id: e.pointerId, ducking: false }
+    swipeRef.current = { y: uiY(e), id: e.pointerId, ducking: false }
     ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
   }
   const onPointerMove = (e: ReactPointerEvent) => {
     const sw = swipeRef.current
     if (!sw || sw.id !== e.pointerId || phaseRef.current !== 'playing') return
     if (sw.ducking) return
-    const dy = e.clientY - sw.y
+    const dy = uiY(e) - sw.y
     if (dy < -24) {
       swipeRef.current = null
       doJump()
@@ -780,7 +798,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       return
     }
     if (phaseRef.current !== 'playing') return
-    const dy = e.clientY - sw.y
+    const dy = uiY(e) - sw.y
     if (dy < -24) doJump()
     else if (dy > 24) doDuck(false)
     else if (Math.abs(dy) <= 24) doJump()
