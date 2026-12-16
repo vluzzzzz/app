@@ -118,6 +118,13 @@ export type CollectEffect = {
   t0: number
 }
 
+/** Marca de distancia cada 1.000 puntos (Milestone Line). Solo visual. */
+export type MilestoneMark = {
+  value: number
+  /** Tiempo de simulación (ms) en que se cruzó el umbral. */
+  startedAt: number
+}
+
 export type Visual = {
   t: number
   phase: number
@@ -139,6 +146,8 @@ export type Visual = {
   effects: CollectEffect[]
   /** Brods que ya generaron su animación. */
   collectSeen: Set<number>
+  /** Líneas de hito activas. Se eliminan al terminar su recorrido. */
+  milestones: MilestoneMark[]
 }
 
 export type Viewport = { width: number; height: number; dpr: number }
@@ -984,6 +993,86 @@ export type Scene = {
   reduced: boolean
 }
 
+/**
+ * Milestone Line (Brop Score Motion Study 01): línea vertical cartesiana que
+ * cruza el escenario de derecha a izquierda al alcanzar cada 1.000 puntos.
+ * Métricas del prototipo 900×360 adaptadas al viewport; se dibuja en el plano
+ * del mundo y termina exactamente sobre el eje X (`WORLD.groundY`).
+ */
+const MILESTONE = {
+  duration: 1500,
+  maxOpacity: 0.7,
+  lineWidth: 1.4,
+  tickSpacing: 40,
+  tickWidth: 8,
+  fontSize: 32,
+  fontWeight: 900,
+  textOffsetX: 12,
+  topY: 78,
+  exitOffset: 180,
+} as const
+
+function drawMilestones(
+  ctx: CanvasRenderingContext2D,
+  vis: Visual,
+  cam: Camera,
+  st: Style,
+  vp: Viewport,
+  simulationTimeMs: number,
+): void {
+  if (vis.milestones.length === 0) return
+  const alive: MilestoneMark[] = []
+  // Escala del prototipo (900×360) a píxeles CSS del viewport.
+  const k = Math.min(vp.width / 900, vp.height / 360)
+  const worldScale = k / cam.scale
+  const groundY = WORLD.groundY
+  // El extremo superior se coloca proporcionalmente desde arriba de la pantalla.
+  const topY = (vp.height * (MILESTONE.topY / 360) - cam.offsetY) / cam.scale
+  const exitOffset = MILESTONE.exitOffset * worldScale
+  const tickSpacing = MILESTONE.tickSpacing * worldScale
+  const tickHalf = (MILESTONE.tickWidth / 2) * worldScale
+  const textOffsetX = MILESTONE.textOffsetX * worldScale
+  const textBaseline = topY + 17 * worldScale
+  const fontSize = MILESTONE.fontSize * worldScale
+  const lineWidth = MILESTONE.lineWidth * worldScale
+  const inkColor = st.axisY
+
+  for (const mark of vis.milestones) {
+    const elapsed = simulationTimeMs - mark.startedAt
+    const p = Math.max(0, Math.min(1, elapsed / MILESTONE.duration))
+    if (p >= 1) continue
+    alive.push(mark)
+    const xScreen = vp.width - p * (vp.width + exitOffset * cam.scale)
+    const opacity = Math.sin(p * Math.PI) * MILESTONE.maxOpacity
+    if (opacity <= 0.001) continue
+    const x = xScreen / cam.scale
+
+    ctx.save()
+    ctx.globalAlpha = opacity
+    ctx.strokeStyle = inkColor
+    ctx.fillStyle = inkColor
+    ctx.lineWidth = lineWidth
+    ctx.beginPath()
+    ctx.moveTo(x, topY)
+    ctx.lineTo(x, groundY)
+    ctx.stroke()
+
+    for (let y = groundY; y >= topY; y -= tickSpacing) {
+      ctx.beginPath()
+      ctx.moveTo(x - tickHalf, y)
+      ctx.lineTo(x + tickHalf, y)
+      ctx.stroke()
+    }
+
+    ctx.font = `${MILESTONE.fontWeight} ${fontSize}px Arial`
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
+    ctx.fillText(mark.value.toLocaleString('es-CL'), x + textOffsetX, textBaseline)
+    ctx.restore()
+  }
+  vis.milestones = alive
+}
+
 export function drawScene(
   ctx: CanvasRenderingContext2D,
   s: SimState,
@@ -1035,6 +1124,10 @@ export function drawScene(
 
   // El evento ambiental se aplica solo sobre el fondo, antes del plano jugable.
   applyAmbient(ctx, scene.ambient, backCam, scene.world, scene.beyond, scene.reduced, { distance: s.distance, time: vis.t })
+
+  // Milestone Line: detrás de ejes, obstáculos y Brody. Usa tiempo de simulación
+  // para respetar las pausas.
+  drawMilestones(ctx, vis, cam, st, vp, s.t * 1000)
 
   // 6. Plano jugable: idéntico en todos los mundos. El cuaderno es una hoja
   //    plana: no lleva pista, solo el eje X sobre el papel.

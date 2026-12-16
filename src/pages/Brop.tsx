@@ -127,6 +127,7 @@ const emptyVisual = (axisX = -42): Visual => ({
   prevPy: 0,
   effects: [],
   collectSeen: new Set<number>(),
+  milestones: [],
 })
 
 /** Ajustes del panel de pruebas. Nada de esto se publica ni da Brods. */
@@ -199,6 +200,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
   const soundRef = useRef(soundOn)
   const beyondT0Ref = useRef<number | null>(null)
   const lastThousandRef = useRef(0)
+  const lastMilestoneRef = useRef(0)
   const lastCentRef = useRef(0)
   const thousandTimer = useRef<number | null>(null)
   /** Último Brod recogido (id visual), para disparar un sonido por cada uno. */
@@ -628,6 +630,13 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
           }
         }
         advance(s, step, debugRef.current.ghost)
+        // Milestone Line: detectar el cruce de cada múltiplo de 1.000 en tiempo
+        // de simulación (así las pausas no avanzan la animación).
+        const reached = Math.floor(s.score / 1000) * 1000
+        if (reached > 0 && reached > lastMilestoneRef.current) {
+          lastMilestoneRef.current = reached
+          visRef.current.milestones.push({ value: reached, startedAt: s.t * 1000 })
+        }
         acc -= step
       }
       const v = visRef.current
@@ -728,6 +737,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       liveRewardRef.current = 0
       debugUsedRef.current = debugRef.current.ghost
       lastThousandRef.current = 0
+      lastMilestoneRef.current = 0
       lastCentRef.current = 0
       collectIdRef.current = 0
       setScoreFlash(0)
