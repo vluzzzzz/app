@@ -817,7 +817,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
 
   return (
     <div
-      className="relative h-full w-full touch-none select-none overflow-hidden bg-[#FAF9F5]"
+      className="brop-stage relative h-full w-full touch-none select-none overflow-hidden bg-[#FAF9F5]"
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -825,12 +825,30 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
     >
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
 
+      {/* En celular no hay TabBar dentro de Brop: este botón vuelve al inicio. */}
+      {!isDesktop && (
+        <button
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onPointerUp={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            navigate({ name: 'inicio' })
+          }}
+          aria-label="Volver al inicio"
+          title="Volver al inicio"
+          className="absolute left-[max(0.75rem,env(safe-area-inset-left))] top-[max(0.75rem,env(safe-area-inset-top))] z-40 flex h-10 w-10 items-center justify-center rounded-full bg-white/70 text-ink shadow-[0_6px_16px_-8px_rgba(0,0,0,0.5)] backdrop-blur-sm active:scale-95 dark:bg-black/40 dark:text-white"
+        >
+          <ChevronLeft className="h-5 w-5" />
+        </button>
+      )}
+
       {/* Saldo siempre arriba a la derecha. */}
       {/* Contador sin recuadro: en partida muestra los Brods de esta partida (desde 0);
           fuera de ella, el saldo del usuario. El saldo solo cambia tras la validación. */}
       <div
         ref={pillRef}
-        className={`pointer-events-none absolute right-4 top-4 z-30 flex origin-center items-center gap-2 text-[26px] font-extrabold leading-none tabular-nums sm:right-6 sm:top-6 ${hudDark ? 'text-white' : 'text-ink'}`}
+        className={`pointer-events-none absolute right-[max(1rem,env(safe-area-inset-right))] top-[max(1rem,env(safe-area-inset-top))] z-30 flex origin-center items-center gap-2 text-[clamp(20px,7cqh,26px)] font-extrabold leading-none tabular-nums sm:right-6 sm:top-6 ${hudDark ? 'text-white' : 'text-ink'}`}
         style={{ textShadow: hudDark ? '0 1px 8px rgba(0,0,0,0.65)' : '0 0 10px rgba(255,255,255,0.9)' }}
       >
         <span
@@ -838,7 +856,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
           className="flex"
           style={{ filter: hudDark ? 'drop-shadow(0 1px 5px rgba(0,0,0,0.6))' : 'drop-shadow(0 0 5px rgba(255,255,255,0.9))' }}
         >
-          <BrodIcon className="h-9 w-9" />
+          <BrodIcon className="h-[clamp(28px,9cqh,36px)] w-[clamp(28px,9cqh,36px)]" />
         </span>
         {phase === 'playing' ? brodExtra : balance}
       </div>
@@ -854,7 +872,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
             className="absolute inset-0 z-10"
           >
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#FAF9F5]/25 via-[#FAF9F5]/5 to-[#FAF9F5]/45 dark:from-black/35 dark:via-black/10 dark:to-black/55" />
-            <div className="relative flex h-full flex-col items-center justify-center px-6 pb-28 pt-6 sm:pb-6">
+            <div className="relative flex h-full flex-col items-center justify-center px-[clamp(1rem,4cqw,1.5rem)] pb-[max(0.75rem,3cqh)] pt-[max(0.75rem,3cqh)]">
               <BropLogo />
 
               <button
@@ -862,7 +880,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
                 onClick={() => (unlocked ? void startRun() : setPanel('gate'))}
                 disabled={starting}
                 aria-label={unlocked ? 'Jugar' : 'Desbloquear Brop'}
-                className="relative mt-9 flex h-[60px] w-[236px] items-center justify-center rounded-2xl bg-ink text-[17px] font-semibold text-surface shadow-[0_18px_38px_-18px_rgba(0,0,0,0.6)] outline-none transition-transform duration-200 hover:scale-[1.025] active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ink/30 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent disabled:opacity-60"
+                className="relative mt-[clamp(12px,4cqh,36px)] flex h-[clamp(46px,14cqh,60px)] w-[clamp(200px,55cqw,236px)] items-center justify-center rounded-2xl bg-ink text-[clamp(14px,4.2cqh,17px)] font-semibold text-surface shadow-[0_18px_38px_-18px_rgba(0,0,0,0.6)] outline-none transition-transform duration-200 hover:scale-[1.025] active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ink/30 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent disabled:opacity-60"
               >
                 {starting ? 'Preparando' : unlocked ? 'Jugar' : 'Desbloquear'}
                 <span className="absolute right-5 flex items-center">
@@ -870,13 +888,13 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
                 </span>
               </button>
 
-              <nav className="mt-6 flex items-center gap-3">
-                <MenuLink icon={<RankGlyph className="h-[24px] w-[24px]" />} label="Ranking" onClick={() => setPanel('ranking')} />
-                <MenuLink icon={<ShirtGlyph className="h-[24px] w-[24px]" />} label="Personajes" onClick={() => setPanel('characters')} />
-                <MenuLink icon={<SlidersGlyph className="h-[24px] w-[24px]" />} label="Configuración" onClick={() => setPanel('settings')} />
+              <nav className="mt-[clamp(10px,3cqh,24px)] flex items-center gap-3">
+                <MenuLink icon={<RankGlyph className="h-[clamp(20px,6cqh,24px)] w-[clamp(20px,6cqh,24px)]" />} label="Ranking" onClick={() => setPanel('ranking')} />
+                <MenuLink icon={<ShirtGlyph className="h-[clamp(20px,6cqh,24px)] w-[clamp(20px,6cqh,24px)]" />} label="Personajes" onClick={() => setPanel('characters')} />
+                <MenuLink icon={<SlidersGlyph className="h-[clamp(20px,6cqh,24px)] w-[clamp(20px,6cqh,24px)]" />} label="Configuración" onClick={() => setPanel('settings')} />
               </nav>
 
-              <div className="absolute inset-x-5 bottom-28 flex items-end justify-between sm:inset-x-8 sm:bottom-8">
+              <div className="absolute inset-x-[clamp(1rem,4cqw,2rem)] bottom-[max(0.75rem,3cqh)] flex items-end justify-between">
                 <div>
                   <p className="text-[12px] font-medium text-ink/55">Récord personal</p>
                   <p className="text-[15px] font-bold tabular-nums text-ink">{best.toLocaleString('es-CL')}</p>
@@ -895,10 +913,10 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       {phase === 'playing' && (
         <>
           <div
-            className="pointer-events-none absolute left-4 top-4 z-20 sm:left-7 sm:top-6"
+            className="pointer-events-none absolute left-[max(3.75rem,calc(env(safe-area-inset-left)+3.5rem))] top-[max(1rem,env(safe-area-inset-top))] z-20"
             style={{ textShadow: darkStage ? '0 1px 7px rgba(0,0,0,0.6)' : '0 0 9px rgba(255,255,255,0.85)' }}
           >
-            <div className={`text-[30px] font-bold leading-none tabular-nums sm:text-[38px] ${darkStage ? 'text-white' : 'text-ink'}`}>
+            <div className={`text-[clamp(22px,8.5cqh,38px)] font-bold leading-none tabular-nums ${darkStage ? 'text-white' : 'text-ink'}`}>
               {String(liveScore).padStart(5, '0')}
             </div>
             <div className={`mt-1 text-[11px] font-medium tabular-nums ${darkStage ? 'text-white/55' : 'text-ink/45'}`}>récord {best}</div>
@@ -931,7 +949,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
                 className={`pointer-events-none absolute inset-x-0 top-[9%] z-20 mx-auto w-fit text-center ${darkStage ? 'text-white' : 'text-ink'}`}
                 style={{ textShadow: darkStage ? '0 1px 8px rgba(0,0,0,0.6)' : '0 0 10px rgba(255,255,255,0.85)' }}
               >
-                <span className="block text-[28px] font-black leading-none tabular-nums tracking-[-0.02em] sm:text-[34px]">
+                <span className="block text-[clamp(20px,7cqh,34px)] font-black leading-none tabular-nums tracking-[-0.02em]">
                   {thousand.value.toLocaleString('es-CL')}
                 </span>
                 <span className="mt-1 block text-[10.5px] font-semibold uppercase tracking-[0.22em] opacity-60">puntos</span>
@@ -940,9 +958,9 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
           </AnimatePresence>
 
           {showControls && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-28 flex justify-center sm:bottom-8">
+            <div className="pointer-events-none absolute inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] flex justify-center px-4">
               <p className="rounded-full bg-white/50 px-3 py-1 text-[11px] font-medium text-ink/55 backdrop-blur-sm dark:bg-black/30">
-                Espacio / ↑ saltar · ↓ agacharse · en el celular desliza arriba para saltar y mantén abajo para agacharte
+                ↑ saltar · mantén ↓ para agacharte · en el celular desliza
               </p>
             </div>
           )}
@@ -966,7 +984,7 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
               className="flex w-full max-w-[340px] flex-col items-center text-center"
             >
               <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-ink/40">partida terminada</p>
-              <p className="mt-2 text-[54px] font-bold leading-none tabular-nums text-ink">{result.score}</p>
+              <p className="mt-2 text-[clamp(36px,13cqh,54px)] font-bold leading-none tabular-nums text-ink">{result.score}</p>
               <p className="mt-1 text-[12px] font-medium tabular-nums text-ink/45">récord personal {result.best}</p>
               <div className="mt-5 flex items-center gap-2 text-ink">
                 <BrodIcon className="h-6 w-6" />
@@ -1249,7 +1267,7 @@ function BropLogo() {
   return (
     <h1
       aria-label="brop"
-      className="inline-flex items-baseline text-[124px] leading-none tracking-[-0.045em] text-ink drop-shadow-[0_1px_0_rgba(255,255,255,0.35)] sm:text-[190px]"
+      className="brop-logo inline-flex items-baseline leading-none tracking-[-0.045em] text-ink drop-shadow-[0_1px_0_rgba(255,255,255,0.35)]"
       style={{
         fontFamily: '"Arial Black", "Arial Bold", Gadget, sans-serif',
         fontWeight: 900,
@@ -1281,7 +1299,7 @@ function MenuLink({ icon, label, onClick }: { icon: ReactNode; label: string; on
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/75 text-ink shadow-[0_8px_18px_-10px_rgba(0,0,0,0.55)] outline-none backdrop-blur-sm transition-colors hover:bg-white/95 focus-visible:ring-2 focus-visible:ring-ink/25"
+      className="flex h-[clamp(40px,13cqh,48px)] w-[clamp(40px,13cqh,48px)] items-center justify-center rounded-2xl bg-white/75 text-ink shadow-[0_8px_18px_-10px_rgba(0,0,0,0.55)] outline-none backdrop-blur-sm transition-colors hover:bg-white/95 focus-visible:ring-2 focus-visible:ring-ink/25"
     >
       {icon}
     </button>

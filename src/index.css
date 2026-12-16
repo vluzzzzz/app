@@ -299,6 +299,16 @@ body {
   }
 }
 
+/* Brop se adapta al tamaño de su propio escenario (no al ancho de la ventana):
+   así el menú y el HUD quedan igual de bien en PC, en celular horizontal y en
+   celular vertical con la interfaz girada. */
+.brop-stage {
+  container-type: size;
+}
+.brop-logo {
+  font-size: clamp(68px, 29cqh, 190px);
+}
+
 /* Brop en celular: la interfaz siempre se muestra en horizontal (formato
    apaisado). Si el teléfono está vertical, se gira la interfaz 90° para que el
    usuario voltee el equipo y encaje; al girarlo de verdad, el media query deja

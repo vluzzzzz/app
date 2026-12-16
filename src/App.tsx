@@ -200,8 +200,10 @@ export default function App() {
   useEffect(() => {
     if (!onBrop && bropFocus) setBropFocus(false)
   }, [onBrop, bropFocus, setBropFocus])
+  // En celular Brop ocupa toda la pantalla sin TabBar (el juego trae su propio
+  // botón para volver), así nada tapa la interfaz horizontal.
   const showTabBar =
-    TAB_ROUTES.includes(route.name as TabId) || route.name === 'ramo' || onBrop
+    TAB_ROUTES.includes(route.name as TabId) || route.name === 'ramo'
   const tabBarHidden = useMobileChrome((s) => s.hideTabBar > 0)
   const activeTab: TabId | null =
     route.name === 'ramo' ? 'ramos' : onBrop ? null : (route.name as TabId)
