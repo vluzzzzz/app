@@ -1,11 +1,16 @@
 import {
   advance,
+  OBSTACLE_ACTION,
   PHYS,
   PLAYER,
   createState,
   jump,
+  obstacleBottom,
+  obstacleTop,
+  obstacleWindow,
   playerBox,
   setDuck,
+  type Obstacle,
   type SimState,
 } from './engine'
 
@@ -26,28 +31,73 @@ export function createDemoState(seed = 20260314): SimState {
   return s
 }
 
-/** Control básico: esquiva lo que hay en el suelo y los aviones. */
+/** Altura sobre el suelo de los pies durante un salto iniciado ahora. */
+function jumpPy(t: number): number {
+  return -PHYS.jumpV * t - 0.5 * PHYS.gravity * t * t
+}
+
+/** Duración total de un salto normal. */
+const JUMP_TIME = (-2 * PHYS.jumpV) / PHYS.gravity
+/** Margen vertical para compensar la integración discreta de 120 Hz. */
+const CLEAR_MARGIN = 8
+
+/** ¿Necesita agacharse ahora para pasar bajo un obstáculo bajo? */
+function duckNeeded(s: SimState): boolean {
+  if (!s.grounded) return false
+  for (const o of s.obstacles) {
+    if (OBSTACLE_ACTION[o.kind] !== 'duck') continue
+    // Los obstáculos altos (parte de una torre o de un muro) pasan por encima
+    // del personaje agachado o se saltan junto al de abajo: no exigen agacharse.
+    if (obstacleBottom(o) >= PLAYER.h + 6) continue
+    const [t0, t1] = obstacleWindow(s, o)
+    if (t0 <= 0.08 && t1 >= -0.02) return true
+  }
+  return false
+}
+
+/**
+ * Altura que debe superar un salto para librar `o` y cualquier obstáculo que
+ * viaje apilado justo encima (muro de formaciones).
+ */
+function jumpClearance(o: Obstacle, obstacles: Obstacle[]): number {
+  let top = obstacleTop(o)
+  for (const q of obstacles) {
+    if (q === o) continue
+    if (q.x < o.x + o.w && q.x + q.w > o.x) top = Math.max(top, obstacleTop(q))
+  }
+  return top
+}
+
+/**
+ * `true` si saltar en este instante deja al personaje por encima de todos los
+ * obstáculos que exigen salto y cuyo cruce ocurre durante el salto.
+ */
+function jumpNowClears(s: SimState): { needed: boolean; ok: boolean } {
+  let needed = false
+  let ok = true
+  for (const o of s.obstacles) {
+    if (OBSTACLE_ACTION[o.kind] !== 'jump') continue
+    const [t0, t1] = obstacleWindow(s, o)
+    if (t1 < -0.02) continue
+    if (t0 > JUMP_TIME) continue // se resolverá cuando esté más cerca
+    needed = true
+    const clear = jumpClearance(o, s.obstacles) + CLEAR_MARGIN
+    // Durante todo el solapamiento horizontal debe ir por encima.
+    if (t1 > JUMP_TIME) {
+      ok = false
+      continue
+    }
+    const a = Math.max(0, t0)
+    if (jumpPy(a) < clear || jumpPy(t1) < clear) ok = false
+  }
+  return { needed, ok }
+}
+
+/** Control básico: esquiva obstáculos y aterriza en plataformas. */
 function basicControl(s: SimState): void {
   if (s.dead) return
-  const box = playerBox(s)
-  const front = box.x + box.w
-  const look = Math.max(120, s.speed * 0.62)
 
-  let planeNear = false
-  let jumpObstacle = false
-
-  for (const o of s.obstacles) {
-    if (o.x + o.w < box.x - 20) continue
-    if (o.x > front + look) continue
-    if (o.kind === 'plane') {
-      // Los aviones siempre exigen agacharse.
-      if (o.x < front + s.speed * 0.5 && o.x + o.w > box.x - 26) planeNear = true
-    } else if (o.x - front < s.speed * 0.33 && o.x > box.x - 10) {
-      jumpObstacle = true
-    }
-  }
-
-  if (planeNear) {
+  if (duckNeeded(s)) {
     setDuck(s, true)
     return
   }
@@ -56,7 +106,10 @@ function basicControl(s: SimState): void {
   // Sobre una plataforma se sigue caminando: el salto de salida lo decide el
   // piloto principal, que sí mira la zona de aterrizaje.
   if (s.grounded && s.supportPlatform != null) return
-  if (s.grounded && jumpObstacle) jump(s)
+  if (s.grounded) {
+    const j = jumpNowClears(s)
+    if (j.needed && j.ok) jump(s)
+  }
 }
 
 const STEP = 1 / 120
@@ -82,40 +135,19 @@ export function demoControl(s: SimState): void {
   if (s.dead) return
   const box = playerBox(s)
   const front = box.x + box.w
-  const look = Math.max(120, s.speed * 0.62)
 
-  let planeNear = false
-  let jumpObstacle: { x: number; w: number; h: number } | null = null
-  let platformNear: { x: number; w: number } | null = null
-
-  for (const o of s.obstacles) {
-    if (o.x + o.w < box.x - 20) continue
-    if (o.x > front + look) continue
-    if (o.kind === 'plane') {
-      // Los aviones siempre exigen agacharse.
-      if (o.x < front + s.speed * 0.5 && o.x + o.w > box.x - 26) planeNear = true
-    } else if (!jumpObstacle && o.x - front < s.speed * 0.33 && o.x > box.x - 10) {
-      jumpObstacle = o
-    }
-  }
-
-  for (const p of s.platforms) {
-    if (p.x + p.w < box.x - 20) continue
-    if (p.x > front + s.speed * 0.8) continue
-    if (!platformNear || p.x < platformNear.x) platformNear = p
-  }
-
-  if (planeNear) {
+  if (duckNeeded(s)) {
     setDuck(s, true)
     return
   }
-
   if (s.ducking) setDuck(s, false)
+
+  if (!s.grounded) return
 
   // Sobre una plataforma: caminar hasta el final. Al borde, el salto de salida
   // se prueba con una simulación corta: un salto desde 91 unidades vuela mucho
   // más lejos que uno desde el suelo y podría caer sobre el próximo obstáculo.
-  if (s.grounded && s.supportPlatform != null) {
+  if (s.supportPlatform != null) {
     const platform = s.platforms.find((p) => p.id === s.supportPlatform)
     if (!platform) return
     const edge = platform.x + platform.w - front
@@ -131,19 +163,26 @@ export function demoControl(s: SimState): void {
     return
   }
 
-  // Obstáculo de suelo: saltar con la anticipación suficiente.
-  if (s.grounded && jumpObstacle) {
-    jump(s)
+  // Obstáculo de suelo o muro: saltar en el momento exacto en que el salto
+  // libra todo el ancho del obstáculo.
+  const j = jumpNowClears(s)
+  if (j.needed) {
+    if (j.ok) jump(s)
     return
   }
 
   // Plataforma: saltar para aterrizar sobre su superficie.
-  if (s.grounded && platformNear) {
+  const look = Math.max(120, s.speed * 0.8)
+  let platformNear: { x: number; w: number } | null = null
+  for (const p of s.platforms) {
+    if (p.x + p.w < box.x - 20) continue
+    if (p.x > front + look) continue
+    if (!platformNear || p.x < platformNear.x) platformNear = p
+  }
+  if (platformNear) {
     const d = platformNear.x - front
-    if (d <= s.speed * 0.52 && d > -PLAYER.w) {
-      jump(s)
-      // Algunas plataformas quedan un poco altas para el primer salto:
-      // el salto normal alcanza 91 unidades, así que basta con este.
-    }
+    // Solo subir si toda la estancia en la plataforma y la bajada son seguras;
+    // si hay un obstáculo esperando al final o debajo, se corre por el suelo.
+    if (d <= s.speed * 0.52 && d > -PLAYER.w && survives(s, 'jump', 2.6)) jump(s)
   }
 }

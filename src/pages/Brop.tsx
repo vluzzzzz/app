@@ -507,7 +507,9 @@ export function Brop({ navigate }: { navigate: (r: Route) => void }) {
       if (s.dead) {
         if (!deadSince) deadSince = now
         if (now - deadSince > 850) {
-          demoStateRef.current = createDemoState()
+          // Si alguna vez choca, la siguiente demo usa otra secuencia para no
+          // repetir el mismo choque en bucle.
+          demoStateRef.current = createDemoState(Math.floor(Math.random() * 2147483646) + 1)
           demoVisRef.current = emptyVisual()
           s = demoStateRef.current
           deadSince = 0
