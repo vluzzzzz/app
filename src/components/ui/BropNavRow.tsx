@@ -214,11 +214,12 @@ export function BropNavRow({
       const home = iconRect.left + iconRect.width / 2 - rowRect.left
       const labelLeft = labelRect.left - rowRect.left
       const labelWidth = labelRect.width
+      const labelRight = labelLeft + labelWidth
       const entry = left - HALF
       const exit = right + HALF + 12.5 * scale
-      // La segunda pasada cruza toda la fila hasta el extremo derecho (sin
-      // salir del clip) antes de girar y volver revelando el texto.
-      const turn = right - HALF - 4 * scale
+      // La segunda pasada avanza solo hasta pasar el texto «Brop» y ahí gira
+      // para volver a casa revelando el label de derecha a izquierda.
+      const turn = labelRight + HALF + 3 * scale
       const speed = 105 * scale
       const a = (exit - home) / speed + ACCEL / 2
       const b = (2 * (turn - entry)) / speed
