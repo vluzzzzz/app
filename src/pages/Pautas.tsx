@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import type { Route } from '../App'
 import { FILE_ACCEPT, call, fileProblem, sha256, uploadTo, type Pauta, type PautaTipo } from '../lib/social'
 import { SPRING } from '../lib/motion'
+import { generatePreviews } from '../features/biblioteca/previews'
 import { useAppStore } from '../store/useAppStore'
 import { Chip, IconTile, Panel, PanelHeader } from '../components/ui/Panel'
 import { BrodIcon, FileTextIcon, LockIcon, SearchIcon, UploadIcon } from '../components/ui/Icons'
@@ -263,7 +264,7 @@ function UploadPauta({ open, onClose, onDone }: { open: boolean; onClose: () => 
       const hash = await sha256(file)
       const up = await call<{ url: string; path: string }>('pautaUploadUrl', { size: file.size, mime: file.type })
       await uploadTo(up.url, file)
-      return call<{ reward: number; duplicate: boolean; held?: boolean; holdHours?: number | null }>('pautaCreate', {
+      return call<{ id: number; reward: number; duplicate: boolean; held?: boolean; holdHours?: number | null }>('pautaCreate', {
         path: up.path,
         size: file.size,
         mime: file.type,
@@ -276,6 +277,7 @@ function UploadPauta({ open, onClose, onDone }: { open: boolean; onClose: () => 
     })
     setBusy(false)
     if (!r) return
+    if (!r.duplicate && file.type === 'application/pdf') void generatePreviews(r.id, file).catch(() => {})
     notify(
       r.reward > 0
         ? r.held
