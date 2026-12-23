@@ -9,7 +9,7 @@ import { call } from '../../lib/social'
  */
 
 const MAX_PAGES = 80
-const FIRST_WIDTH = 1000
+const FIRST_WIDTH = 1600
 const OTHER_WIDTH = 360
 const CHUNK = 6
 
@@ -26,7 +26,7 @@ async function renderJpeg(page: import('pdfjs-dist').PDFPageProxy, width: number
   ctx.fillStyle = '#fff'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   await page.render({ canvasContext: ctx, viewport }).promise
-  const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', 0.85))
+  const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', 0.9))
   canvas.width = canvas.height = 0
   if (!blob) throw new Error('No se pudo generar la imagen.')
   return blob
