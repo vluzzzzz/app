@@ -237,7 +237,7 @@ export function Library({
   )
 }
 
-function UploadPauta({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
+export function UploadPauta({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
   const subjects = useAppStore((s) => s.subjects)
   const notify = useSocial((s) => s.notify)
   const [file, setFile] = useState<File | null>(null)

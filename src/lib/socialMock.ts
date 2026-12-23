@@ -445,6 +445,60 @@ export async function mockCall(action: string, d: Record<string, unknown>): Prom
           .filter((p) => (!d.ramo || p.ramo.toLowerCase().includes(String(d.ramo).toLowerCase())) && (!d.tipo || p.tipo === d.tipo))
           .map((p) => ({ ...p, price: priceFor(p.tipo), owner: person(p.owner), unlocked: p.owner === ME || db.unlocked.has(p.id) })),
       }
+    case 'biblioteca': {
+      needProfile()
+      const norm = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+      const card = (p: (typeof db.pautas)[number], i: number) => ({
+        id: p.id, owner: p.owner, universidad: db.me.universidad, ramo: p.ramo, titulo: p.titulo, tipo: p.tipo, anio: p.anio,
+        semestre: 1 + (i % 2), eval_num: p.tipo === 'prueba' || p.tipo === 'control' ? 1 + (i % 3) : null, profesor: 'Marta Rojas', pages: 6,
+        price: priceFor(p.tipo), unlocks: p.unlocks, preview_status: 'listo', thumb: '/__dev/datos/thumb-27.jpg',
+        unlocked: p.owner === ME || db.unlocked.has(p.id),
+      })
+      const all = db.pautas.filter((p) => (p.channel ?? 'material') === 'material').map(card)
+      const q = norm(String(d.q ?? ''))
+      const rows = all.filter(
+        (c) => (!q || norm(`${c.titulo} ${c.ramo}`).includes(q)) && (!d.ramo || norm(c.ramo) === norm(String(d.ramo))) && (!d.tipo || c.tipo === d.tipo) && (!d.anio || c.anio === d.anio),
+      )
+      const filtered = !!(q || d.ramo || d.tipo || d.anio || d.seccion)
+      if (filtered) return { modo: 'resultados', total: rows.length, items: rows.slice(Number(d.offset ?? 0), Number(d.offset ?? 0) + Number(d.limit ?? 24)) }
+      const dup = (a: typeof all) => [...a, ...a, ...a].slice(0, 12)
+      return {
+        modo: 'carruseles',
+        secciones: [
+          { id: 'recientes', titulo: 'Agregados recientemente', items: dup(all) },
+          { id: 'tusRamos', titulo: 'De tus ramos', items: all.slice(0, 3) },
+          { id: 'pruebas', titulo: 'Pruebas y exámenes', items: dup(all.filter((c) => c.tipo === 'prueba' || c.tipo === 'examen')) },
+        ],
+      }
+    }
+    case 'bibliotecaFacetas': {
+      const m = db.pautas.filter((p) => (p.channel ?? 'material') === 'material')
+      return {
+        universidades: [db.me.universidad],
+        ramos: [...new Set(m.map((p) => p.ramo))].map((r) => ({ key: r.toLowerCase(), nombre: r })),
+        tipos: [...new Set(m.map((p) => p.tipo))],
+        evalNums: [1, 2, 3],
+        anios: [...new Set(m.map((p) => p.anio).filter(Boolean))],
+        semestres: [1, 2],
+        profesores: ['Marta Rojas'],
+        carreras: [db.me.carrera],
+      }
+    }
+    case 'bibliotecaLector': {
+      needProfile()
+      const p = db.pautas.find((x) => x.id === d.id)!
+      const owned = p.owner === ME || db.unlocked.has(p.id)
+      return {
+        id: p.id, titulo: p.titulo, universidad: db.me.universidad, carrera: db.me.carrera, ramo: p.ramo, tipo: p.tipo, anio: p.anio,
+        semestre: 1, evalNum: 2, profesor: 'Marta Rojas', detalle: null, pages: 6, price: priceFor(p.tipo), size: p.file_size, unlocks: p.unlocks,
+        owner: person(p.owner), mine: p.owner === ME, duplicate: false, previewStatus: 'listo', owned,
+        ...(owned
+          ? { url: p.file ? devUrl(p.file) : 'about:blank' }
+          : { preparando: false, pagesUrls: ['first-27', ...[2, 3, 4, 5, 6].map((n) => `b${n}-27`)].map((n) => `/__dev/datos/${n}.jpg`) }),
+      }
+    }
+    case 'previewBegin':
+      return { needed: false }
     case 'pautaUploadUrl':
       return { url: 'mock://upload', path: `pautas/${ME}/${++seq}` }
     case 'pautaCreate': {

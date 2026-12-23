@@ -3,10 +3,11 @@ import { motion } from 'framer-motion'
 import type { Route } from '../App'
 import { call, type PublicProfile } from '../lib/social'
 import { SPRING } from '../lib/motion'
-import { BrodIcon, HomeIcon, LibraryIcon, MessageIcon, SearchIcon, UploadIcon, UsersIcon } from '../components/ui/Icons'
+import { BrodIcon, HomeIcon, LibraryIcon, MessageIcon, SearchIcon, UsersIcon } from '../components/ui/Icons'
 import { attempt, spendable, useSocial } from '../features/social/store'
 import { Avatar, CommunityGate, EmptyNote, GhostButton, INPUT, SemesterBanner, displayName, semLabel } from '../features/social/ui'
-import { Library } from './Pautas'
+import { Biblioteca } from '../features/biblioteca/Biblioteca'
+import { UploadPauta } from './Pautas'
 import { CampusFeed, CampusSide } from '../features/campus/Feed'
 import { MessagesDock } from '../features/campus/MessagesDock'
 
@@ -27,10 +28,11 @@ export const CAMPUS_TABS: { id: CampusTab; label: string; Icon: (p: { className?
 export function Campus({ navigate, tab = 'inicio' }: { navigate: (r: Route) => void; tab?: CampusTab }) {
   const profile = useSocial((s) => s.profile)
   const [uploadOpen, setUploadOpen] = useState(false)
+  const [reading, setReading] = useState(false)
 
   return (
     <div className="h-full overflow-y-auto">
-      <MobileHeader navigate={navigate} tab={tab} />
+      {!(tab === 'material' && reading) && <MobileHeader navigate={navigate} tab={tab} />}
 
       <CommunityGate banner={false}>
         {tab === 'inicio' ? (
@@ -47,23 +49,11 @@ export function Campus({ navigate, tab = 'inicio' }: { navigate: (r: Route) => v
           </div>
         ) : (
           <div className="mx-auto w-full max-w-[1120px] px-4 pb-28 pt-5 lg:px-8 lg:pt-8">
-            <SemesterBanner flat />
+            {tab !== 'material' && <SemesterBanner flat />}
             {tab === 'material' && (
               <>
-                {profile?.handle && (
-                  <div className="mb-5 flex justify-end">
-                    <motion.button
-                      type="button"
-                      whileTap={{ scale: 0.96 }}
-                      transition={SPRING.press}
-                      onClick={() => setUploadOpen(true)}
-                      className="flex h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-[14px] font-semibold text-surface"
-                    >
-                      <UploadIcon className="h-[18px] w-[18px]" /> Subir material
-                    </motion.button>
-                  </div>
-                )}
-                <Library uploadOpen={uploadOpen} setUploadOpen={setUploadOpen} navigate={navigate} />
+                <Biblioteca onUpload={profile?.handle ? () => setUploadOpen(true) : null} onReading={setReading} />
+                <UploadPauta open={uploadOpen} onClose={() => setUploadOpen(false)} onDone={() => setUploadOpen(false)} />
               </>
             )}
             {tab === 'estudiantes' && <Students navigate={navigate} />}
